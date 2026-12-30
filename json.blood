@@ -1,0 +1,410 @@
+/// Dynamic JSON used by the gpui wire format (styles, node data, events).
+namespace gpui
+
+/// A JSON value. Object entries preserve insertion order.
+pub enum Json {
+    Null,
+    Bool(bool),
+    Num(f64),
+    Str(str),
+    Arr(Vec<Json>),
+    Obj(Vec<(str, Json)>),
+}
+
+/// The JSON `null` value.
+pub fn Json.null() -> Json { Json.Null }
+
+/// A JSON boolean.
+pub fn Json.boolean(value: bool) -> Json { Json.Bool(value) }
+
+/// A JSON number.
+pub fn Json.number(value: f64) -> Json { Json.Num(value) }
+
+/// A JSON string.
+pub fn Json.string(value: str) -> Json { Json.Str(value.clone()) }
+
+/// A JSON array.
+pub fn Json.array(move items: Vec<Json>) -> Json { Json.Arr(move items) }
+
+/// A JSON object from `(key, value)` pairs.
+pub fn Json.object(move entries: Vec<(str, Json)>) -> Json { Json.Obj(move entries) }
+
+/// Serializes the value as compact JSON text.
+pub fn Json.stringify(j: Json) -> str {
+    let out = ""
+    stringify_into(j, mut out)
+    out
+}
+
+/// Serializes `self` as compact JSON text, appending to the end of `out`.
+pub fn Json.push_stringify(j: Json, mut out: str) {
+    stringify_into(j, mut out)
+}
+
+priv fn stringify_into(j: Json, mut out: str) {
+    match j {
+        .Null => std.text.push(mut out, "null")
+        .Bool(b) => std.text.push(mut out, if b { "true" } else { "false" })
+        .Num(n) => push_number(n, mut out)
+        .Str(s) => push_json_string(s, mut out)
+        .Arr(items) => {
+            std.text.push(mut out, "[")
+            let first = true
+            for item in items {
+                if !first { std.text.push(mut out, ",") }
+                first = false
+                stringify_into(item, mut out)
+            }
+            std.text.push(mut out, "]")
+        }
+        .Obj(entries) => {
+            std.text.push(mut out, "{")
+            let first = true
+            for entry in entries {
+                if !first { std.text.push(mut out, ",") }
+                first = false
+                let (key, value) = entry
+                push_json_string(key, mut out)
+                std.text.push(mut out, ":")
+                stringify_into(value, mut out)
+            }
+            std.text.push(mut out, "}")
+        }
+    }
+}
+
+priv fn push_number(n: f64, mut out: str) {
+    if !n.is_finite() {
+        std.text.push(mut out, "null")
+        return
+    }
+    if n == n.floor() && n.abs() < 9007199254740992.0 {
+        let whole = n.to_i64()
+        std.text.push_i64(mut out, whole)
+    } else {
+        std.text.push(mut out, "$n")
+    }
+}
+
+priv fn push_json_string(s: str, mut out: str) {
+    std.text.push(mut out, "\"")
+    for c in s.chars() {
+        if c == 34u32 {
+            std.text.push(mut out, "\\\"")
+        } else if c == 92u32 {
+            std.text.push(mut out, "\\\\")
+        } else if c == 8u32 {
+            std.text.push(mut out, "\\b")
+        } else if c == 12u32 {
+            std.text.push(mut out, "\\f")
+        } else if c == 10u32 {
+            std.text.push(mut out, "\\n")
+        } else if c == 13u32 {
+            std.text.push(mut out, "\\r")
+        } else if c == 9u32 {
+            std.text.push(mut out, "\\t")
+        } else if c < 32u32 {
+            std.text.push(mut out, "\\u00")
+            let hi: u8 = hex_digit((c >> 4u32).to_u8())
+            let lo: u8 = hex_digit((c & 15u32).to_u8())
+            std.text.push_byte(mut out, hi & 127u8)
+            std.text.push_byte(mut out, lo & 127u8)
+        } else {
+            std.text.push_scalar(mut out, c)
+        }
+    }
+    std.text.push(mut out, "\"")
+}
+
+priv fn hex_digit(v: u8) -> u8 {
+    if v < 10u8 { 48u8 + v } else { 87u8 + v }
+}
+
+/// Parses JSON text into a value, returning `.None` on malformed input.
+pub fn Json.parse(text: str) -> Option<Json> {
+    match parse_value(text, 0u64, 0u64) {
+        .None => .None
+        .Some(pair) => {
+            let (value, end) = pair
+            let at = skip_ws(text, end)
+            if at == text.len() { .Some(value) } else { .None }
+        }
+    }
+}
+
+priv fn skip_ws(src: str, pos: u64) -> u64 {
+    let n = src.len()
+    let p = pos
+    while p < n {
+        let b = std.text.byte(src, p)
+        if b == 32u8 || b == 9u8 || b == 10u8 || b == 13u8 {
+            p += 1u64
+        } else {
+            break
+        }
+    }
+    p
+}
+
+priv fn parse_value(src: str, pos: u64, depth: u64) -> Option<(Json, u64)> {
+    if depth > 128u64 {
+        return .None
+    }
+    let i = skip_ws(src, pos)
+    let n = src.len()
+    if i >= n {
+        return .None
+    }
+    let b = std.text.byte(src, i)
+    if b == 34u8 {
+        match parse_string(src, i) {
+            .None => .None
+            .Some(pair) => {
+                let (s, next) = pair
+                .Some((Json.Str(s), next))
+            }
+        }
+    } else if b == 123u8 {
+        parse_object(src, i + 1u64, depth + 1u64)
+    } else if b == 91u8 {
+        parse_array(src, i + 1u64, depth + 1u64)
+    } else if b == 116u8 && std.text.matches_at(src, i, "true") {
+        .Some((Json.Bool(true), i + 4u64))
+    } else if b == 102u8 && std.text.matches_at(src, i, "false") {
+        .Some((Json.Bool(false), i + 5u64))
+    } else if b == 110u8 && std.text.matches_at(src, i, "null") {
+        .Some((Json.Null, i + 4u64))
+    } else if b == 45u8 || (b >= 48u8 && b <= 57u8) {
+        parse_number(src, i)
+    } else {
+        .None
+    }
+}
+
+priv fn parse_object(src: str, pos: u64, depth: u64) -> Option<(Json, u64)> {
+    let entries: Vec<(str, Json)> = []
+    let n = src.len()
+    let i = skip_ws(src, pos)
+    if i < n && std.text.byte(src, i) == 125u8 {
+        return .Some((Json.Obj(move entries), i + 1u64))
+    }
+    let done = false
+    let result: Option<(Json, u64)> = .None
+    while !done {
+        i = skip_ws(src, i)
+        if i >= n || std.text.byte(src, i) != 34u8 {
+            break
+        }
+        let key_pair = parse_string(src, i) ?? return .None
+        let (key, after_key) = key_pair
+        i = skip_ws(src, after_key)
+        if i >= n || std.text.byte(src, i) != 58u8 {
+            break
+        }
+        let val_pair = parse_value(src, i + 1u64, depth) ?? return .None
+        let (value, after_val) = val_pair
+        entries.push((key, value))
+        i = skip_ws(src, after_val)
+        if i >= n {
+            break
+        }
+        let sep = std.text.byte(src, i)
+        if sep == 44u8 {
+            i += 1u64
+        } else if sep == 125u8 {
+            result = .Some((Json.Obj(move entries), i + 1u64))
+            break
+        } else {
+            break
+        }
+    }
+    result
+}
+
+priv fn parse_array(src: str, pos: u64, depth: u64) -> Option<(Json, u64)> {
+    let items: Vec<Json> = []
+    let n = src.len()
+    let i = skip_ws(src, pos)
+    if i < n && std.text.byte(src, i) == 93u8 {
+        return .Some((Json.Arr(move items), i + 1u64))
+    }
+    let result: Option<(Json, u64)> = .None
+    while true {
+        let pair = parse_value(src, i, depth) ?? return .None
+        let (value, after_val) = pair
+        items.push(value)
+        i = skip_ws(src, after_val)
+        if i >= n {
+            break
+        }
+        let sep = std.text.byte(src, i)
+        if sep == 44u8 {
+            i += 1u64
+        } else if sep == 93u8 {
+            result = .Some((Json.Arr(move items), i + 1u64))
+            break
+        } else {
+            break
+        }
+    }
+    result
+}
+
+priv fn parse_string(src: str, start: u64) -> Option<(str, u64)> {
+    let n = src.len()
+    let i = start + 1u64
+    let out = ""
+    let seg = i
+    while i < n {
+        let b = std.text.byte(src, i)
+        if b == 34u8 {
+            std.text.push(mut out, src[seg..i])
+            return .Some((out, i + 1u64))
+        }
+        if b == 92u8 {
+            std.text.push(mut out, src[seg..i])
+            if i + 1u64 >= n {
+                return .None
+            }
+            let esc = std.text.byte(src, i + 1u64)
+            i += 2u64
+            if esc == 34u8 {
+                std.text.push_byte(mut out, 34u8)
+            } else if esc == 92u8 {
+                std.text.push_byte(mut out, 92u8)
+            } else if esc == 47u8 {
+                std.text.push_byte(mut out, 47u8)
+            } else if esc == 98u8 {
+                std.text.push_byte(mut out, 8u8)
+            } else if esc == 102u8 {
+                std.text.push_byte(mut out, 12u8)
+            } else if esc == 110u8 {
+                std.text.push_byte(mut out, 10u8)
+            } else if esc == 114u8 {
+                std.text.push_byte(mut out, 13u8)
+            } else if esc == 116u8 {
+                std.text.push_byte(mut out, 9u8)
+            } else if esc == 117u8 {
+                let cp = parse_hex4(src, i) ?? return .None
+                i += 4u64
+                if cp >= 55296u32 && cp <= 56319u32 {
+                    if i + 6u64 <= n && std.text.byte(src, i) == 92u8 && std.text.byte(src, i + 1u64) == 117u8 {
+                        let lo = parse_hex4(src, i + 2u64) ?? 56320u32
+                        if lo >= 56320u32 && lo <= 57343u32 {
+                            i += 6u64
+                            let scalar = 65536u32 + ((cp - 55296u32) << 10u32) + (lo - 56320u32)
+                            std.text.push_scalar(mut out, scalar)
+                        } else {
+                            std.text.push_scalar(mut out, 65533u32)
+                        }
+                    } else {
+                        std.text.push_scalar(mut out, 65533u32)
+                    }
+                } else if cp >= 56320u32 && cp <= 57343u32 {
+                    std.text.push_scalar(mut out, 65533u32)
+                } else {
+                    std.text.push_scalar(mut out, cp)
+                }
+            } else {
+                return .None
+            }
+            seg = i
+        } else {
+            i += 1u64
+        }
+    }
+    .None
+}
+
+priv fn parse_hex4(src: str, at: u64) -> Option<u32> {
+    if at + 4u64 > src.len() {
+        return .None
+    }
+    let value = 0u32
+    for k in 0u64..4u64 {
+        let b = std.text.byte(src, at + k)
+        let d: u32 = if b >= 48u8 && b <= 57u8 {
+            (b - 48u8).to_u32()
+        } else if b >= 65u8 && b <= 70u8 {
+            (b - 55u8).to_u32()
+        } else if b >= 97u8 && b <= 102u8 {
+            (b - 87u8).to_u32()
+        } else {
+            return .None
+        }
+        value = value * 16u32 + d
+    }
+    .Some(value)
+}
+
+priv fn parse_number(src: str, start: u64) -> Option<(Json, u64)> {
+    let n = src.len()
+    let i = start
+    if i < n && std.text.byte(src, i) == 45u8 {
+        i += 1u64
+    }
+    while i < n {
+        let b = std.text.byte(src, i)
+        if (b >= 48u8 && b <= 57u8) || b == 46u8 || b == 101u8 || b == 69u8 || b == 43u8 || b == 45u8 {
+            i += 1u64
+        } else {
+            break
+        }
+    }
+    let slice = src[start..i]
+    let value = std.num.parse_f64(slice) ?? return .None
+    .Some((Json.Num(value), i))
+}
+
+/// Reads a field from a JSON object, returning `.None` for non-objects or missing keys.
+pub fn Json.field(j: Json, key: str) -> Option<Json> {
+    match j {
+        .Obj(entries) => {
+            for entry in entries {
+                let (k, v) = entry
+                if k == key {
+                    return .Some(v.clone())
+                }
+            }
+            .None
+        }
+        _ => .None
+    }
+}
+
+/// The string value, or `""` when this is not a JSON string.
+pub fn Json.as_str(j: Json) -> str {
+    match j {
+        .Str(s) => s.clone()
+        _ => "",
+    }
+}
+
+/// The numeric value, or `0.0` when this is not a JSON number.
+pub fn Json.as_f64(j: Json) -> f64 {
+    match j {
+        .Num(n) => n
+        _ => 0.0,
+    }
+}
+
+/// The numeric value converted to an integer, or `0` when absent.
+pub fn Json.as_i64(j: Json) -> i64 {
+    match j {
+        .Num(n) => n.to_i64()
+        _ => 0i64,
+    }
+}
+
+/// The boolean value, or `false` when this is not a JSON boolean.
+pub fn Json.as_bool(j: Json) -> bool {
+    match j {
+        .Bool(b) => b
+        _ => false,
+    }
+}
+
+/// True for JSON `null`.
+pub fn Json.is_null(j: Json) -> bool {
+    j is .Null
+}

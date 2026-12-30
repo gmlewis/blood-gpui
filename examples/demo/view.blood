@@ -1,0 +1,2072 @@
+/// The demo view.
+namespace gpui.demo
+
+priv fn base_size(app: App) -> i64 { 13i64 + app.font_scale }
+
+priv fn muted(
+    ui: gpui.Ui<App, Msg>,
+    p: Palette,
+    value: str,
+    size: i64,
+) -> gpui.Node<App, Msg> {
+    ui.text_view(value).text_size(size).text_color(p.dim)
+}
+
+priv fn para(
+    ui: gpui.Ui<App, Msg>,
+    p: Palette,
+    value: str,
+    size: i64,
+) -> gpui.Node<App, Msg> {
+    ui.paragraph(value).text_size(size).text_color(p.dim)
+}
+
+priv fn card(
+    ui: gpui.Ui<App, Msg>,
+    p: Palette,
+    move children: Vec<gpui.Node<App, Msg>>,
+) -> gpui.Node<App, Msg> {
+    let base = ui.div()
+        .flex_col()
+        .items_stretch()
+        .gap(10)
+        .p(16)
+        .bg(p.raised)
+        .border(1, p.line)
+        .rounded(12)
+    let out = base
+    for child in move children {
+        out.children.push(child)
+    }
+    out
+}
+
+priv fn hbox(
+    ui: gpui.Ui<App, Msg>,
+    move children: Vec<gpui.Node<App, Msg>>,
+    gap: i64,
+) -> gpui.Node<App, Msg> {
+    let base = ui.div().flex_row().items_center().gap(gap)
+    let out = base
+    for child in move children {
+        out.children.push(child)
+    }
+    out
+}
+
+priv fn vbox(
+    ui: gpui.Ui<App, Msg>,
+    move children: Vec<gpui.Node<App, Msg>>,
+    gap: i64,
+) -> gpui.Node<App, Msg> {
+    let base = ui.div().flex_col().gap(gap)
+    let out = base
+    for child in move children {
+        out.children.push(child)
+    }
+    out
+}
+
+priv fn pill(
+    ui: gpui.Ui<App, Msg>,
+    p: Palette,
+    value: str,
+    color: str,
+) -> gpui.Node<App, Msg> {
+    ui.text_view(value)
+        .px(8)
+        .py(2)
+        .rounded(999)
+        .bg(p.sunken)
+        .text_color(color)
+        .text_size(11)
+        .font_weight(600)
+}
+
+priv fn primary_button(
+    ui: gpui.Ui<App, Msg>,
+    p: Palette,
+    label_text: str,
+    msg: Msg,
+) -> gpui.Node<App, Msg> {
+    ui.div()
+        .px(13)
+        .py(7)
+        .bg(p.accent)
+        .rounded(8)
+        .cursor_pointer()
+        .hover_bg(p.ink)
+        .active_bg(p.accent)
+        .on_click(msg)
+        .child(
+            ui.text_view(label_text)
+                .text_color(p.accent_ink)
+                .text_size(13)
+                .font_weight(600),
+        )
+}
+
+priv fn ghost_button(
+    ui: gpui.Ui<App, Msg>,
+    p: Palette,
+    label_text: str,
+    msg: Msg,
+) -> gpui.Node<App, Msg> {
+    ui.div()
+        .px(12)
+        .py(7)
+        .bg(p.sunken)
+        .border(1, p.line)
+        .rounded(8)
+        .cursor_pointer()
+        .hover_bg(p.raised)
+        .on_click(msg)
+        .child(ui.text_view(label_text).text_color(p.ink).text_size(13))
+}
+
+priv fn quiet_button(
+    ui: gpui.Ui<App, Msg>,
+    p: Palette,
+    label_text: str,
+    msg: Msg,
+) -> gpui.Node<App, Msg> {
+    ui.div()
+        .px(9)
+        .py(5)
+        .rounded(7)
+        .cursor_pointer()
+        .hover_bg(p.sunken)
+        .on_click(msg)
+        .child(ui.text_view(label_text).text_color(p.dim).text_size(12))
+}
+
+priv fn section_title(
+    ui: gpui.Ui<App, Msg>,
+    p: Palette,
+    title: str,
+    hint: str,
+) -> gpui.Node<App, Msg> {
+    vbox(
+        ui,
+        [
+            ui.text_view(title).text_size(16).font_weight(650).text_color(p.ink),
+            ui.text_view(hint).text_size(11).text_color(p.dim),
+        ],
+        2,
+    )
+}
+
+priv fn stat_card(
+    ui: gpui.Ui<App, Msg>,
+    p: Palette,
+    title: str,
+    value: str,
+    hint: str,
+) -> gpui.Node<App, Msg> {
+    card(
+        ui,
+        p,
+        [
+            ui.text_view(title).text_size(10).font_weight(700).text_color(p.faint),
+            ui.text_view(value).text_size(24).font_weight(700).text_color(p.ink),
+            ui.text_view(hint).text_size(10).text_color(p.dim),
+        ],
+    )
+    .grow(1.0)
+}
+
+/// Picks the view for the window whose callback is running.
+pub fn window_view(app: App, ui: gpui.Ui<App, Msg>) -> gpui.Node<App, Msg> needs { gpui.Shim } {
+    let tag = gpui.window_tag()
+    if tag == "inspector" {
+        inspector_view(app, ui)
+    } else if tag == "palette" {
+        palette_view(app, ui)
+    } else {
+        app_view(app, ui)
+    }
+}
+
+fn app_view(app: App, ui: gpui.Ui<App, Msg>) -> gpui.Node<App, Msg> needs { gpui.Shim } {
+    let p = app.palette()
+    let root = ui.div()
+        .flex_col()
+        .relative()
+        .w_full()
+        .h_full()
+        .bg(p.surface)
+        .text_color(p.ink)
+        .text_size(base_size(app))
+        .child(header(app, ui, p))
+        .child(
+            ui.div()
+                .flex_row()
+                .grow(1.0)
+                .w_full()
+                .min_h(0)
+                .child(sidebar(app, ui, p))
+                .child(
+                    ui.div()
+                        .flex_col()
+                        .items_stretch()
+                        .grow(1.0)
+                        .min_h(0)
+                        .overflow_y_scroll()
+                        .p(20)
+                        .child(page(app, ui, p)),
+                ),
+        )
+        .child(status_bar(app, ui, p))
+    if app.modal {
+        root.child(modal_overlay(app, ui, p))
+    } else {
+        root
+    }
+}
+
+fn header(app: App, ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg> {
+    let logo = ui.div()
+        .w(30)
+        .h(30)
+        .rounded(9)
+        .bg(p.accent)
+        .flex_row()
+        .items_center()
+        .justify_center()
+        .child(
+            ui.text_view("M")
+                .text_color(p.accent_ink)
+                .text_size(16)
+                .font_weight(700),
+        )
+    let title = vbox(
+        ui,
+        [
+            ui.text_view("Blood × gpui")
+                .text_size(15)
+                .font_weight(650)
+                .text_color(p.ink),
+            ui.text_view("A native desktop demo, no JavaScript in sight")
+                .text_size(11)
+                .text_color(p.dim),
+        ],
+        1,
+    )
+    ui.div()
+        .flex_row()
+        .items_center()
+        .gap(12)
+        .px(20)
+        .py(12)
+        .bg(p.raised)
+        .border(1, p.line)
+        .child(logo)
+        .child(title)
+        .child(ui.spacer())
+        .child(pill(ui, p, "native", p.success))
+        .child(ghost_button(ui, p, app.theme, Msg.CycleTheme))
+        .child(quiet_button(ui, p, "⤢", Msg.Fullscreen))
+        .child(quiet_button(ui, p, "—", Msg.Minimize))
+}
+
+fn sidebar(app: App, ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg> {
+    let names = ["Overview", "Widgets", "Canvas", "Timeline", "Settings", "About", "Lab"]
+    let icons = ["◈", "▦", "◫", "◔", "⚙", "ⓘ", "⚗"]
+    let items: Vec<gpui.Node<App, Msg>> = []
+    for index in 0u64..names.len() {
+        let active = app.tab == index.to_i64()
+        let color = if active { p.accent_ink } else { p.dim }
+        let name = names[index]
+        let icon = icons[index]
+        let item = ui.div()
+            .flex_row()
+            .items_center()
+            .gap(10)
+            .px(12)
+            .py(9)
+            .rounded(8)
+            .bg(if active { p.accent } else { p.surface })
+            .cursor_pointer()
+            .hover_bg(if active { p.accent } else { p.raised })
+            .on_click(Msg.Tab(index.to_i64()))
+            .child(ui.text_view(icon).text_size(14).text_color(color))
+            .child(ui.text_view(name).text_size(13).font_weight(600).text_color(color))
+        items.push(item)
+    }
+    let base = ui.div()
+        .flex_col()
+        .gap(4)
+        .p(12)
+        .w(190)
+        .bg(p.sunken)
+        .border(1, p.line)
+    let out = base
+    for item in move items {
+        out.children.push(item)
+    }
+    out.children.push(ui.spacer())
+    out.children.push(ui.div().h(1).w_full().bg(p.line))
+    out.children.push(muted(ui, p, "gmlewis/blood-gpui", 11))
+    out.children.push(muted(ui, p, "Blood · Rust · GPUI", 11))
+    out
+}
+
+fn status_bar(app: App, ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg> {
+    ui.div()
+        .flex_row()
+        .items_center()
+        .gap(8)
+        .px(14)
+        .py(7)
+        .bg(p.raised)
+        .border(1, p.line)
+        .child(ui.div().w(7).h(7).rounded(999).bg(p.success))
+        .child(pill(ui, p, "GPUI", p.success))
+        .child(pill(ui, p, "native", p.dim))
+        .child(pill(ui, p, "tab ${app.tab + 1i64}", p.dim))
+        .child(ui.spacer())
+        .child(muted(ui, p, app.key_log, 11))
+        .child(muted(ui, p, "⌘1–7 tabs · ⌘T theme · Esc close", 11))
+}
+
+fn page(app: App, ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg> needs { gpui.Shim } {
+    if app.tab == 0i64 {
+        overview(app, ui, p)
+    } else if app.tab == 1i64 {
+        widgets(app, ui, p)
+    } else if app.tab == 2i64 {
+        canvas_page(ui, p)
+    } else if app.tab == 3i64 {
+        timeline(app, ui, p)
+    } else if app.tab == 4i64 {
+        settings(app, ui, p)
+    } else if app.tab == 5i64 {
+        about(ui, p)
+    } else {
+        lab(app, ui, p)
+    }
+}
+
+fn overview(app: App, ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg> {
+    let hero = card(
+        ui,
+        p,
+        [
+            ui.div()
+                .flex_row()
+                .items_center()
+                .w_full()
+                .child(
+                    vbox(
+                        ui,
+                        [
+                            ui.text_view("COUNTER")
+                                .text_size(10)
+                                .font_weight(700)
+                                .text_color(p.faint),
+                            ui.text_view("${app.count}")
+                                .text_size(56)
+                                .font_weight(700)
+                                .text_color(p.ink),
+                        ],
+                        0,
+                    )
+                    .grow(1.0),
+                )
+                .child(ui.spacer())
+                .child(
+                    hbox(
+                        ui,
+                        [
+                            ghost_button(ui, p, "−", Msg.CounterDec),
+                            primary_button(ui, p, "+", Msg.CounterInc),
+                            quiet_button(ui, p, "Reset", Msg.CounterReset),
+                        ],
+                        8,
+                    ),
+                ),
+            muted(ui, p, "A click crosses GPUI → Rust shim → Blood and back in one frame.", 11),
+        ],
+    )
+    let stats = hbox(
+        ui,
+        [
+            stat_card(ui, p, "OPEN TODOS", "${app.open_todos()}", "${app.todos.len()} total"),
+            stat_card(
+                ui,
+                p,
+                "TIMER",
+                format_ms(app.timer_ms),
+                if app.timer_running { "running" } else { "stopped" },
+            ),
+            stat_card(ui, p, "PROGRESS", "${app.progress}%", "local state"),
+            stat_card(ui, p, "THEME", app.theme, app.accent),
+        ],
+        12,
+    )
+    let timer = card(
+        ui,
+        p,
+        [
+            hbox(
+                ui,
+                [
+                    section_title(ui, p, "Stopwatch", "GPUI timer through the C ABI"),
+                    ui.spacer(),
+                    pill(
+                        ui,
+                        p,
+                        if app.timer_running { "running" } else { "stopped" },
+                        if app.timer_running { p.success } else { p.dim },
+                    ),
+                ],
+                10,
+            ),
+            ui.text_view(format_ms(app.timer_ms))
+                .text_size(48)
+                .font_weight(700)
+                .text_color(p.ink),
+            hbox(
+                ui,
+                [
+                    primary_button(ui, p, if app.timer_running { "Stop" } else { "Start" }, Msg.ToggleTimer),
+                    ghost_button(ui, p, "Lap", Msg.Lap),
+                    quiet_button(ui, p, "Reset", Msg.ResetTimer),
+                ],
+                8,
+            ),
+        ],
+    )
+    let activity = if app.show_activity {
+        card(
+            ui,
+            p,
+            [
+                hbox(
+                    ui,
+                    [
+                        section_title(ui, p, "Activity", "newest last"),
+                        ui.spacer(),
+                        quiet_button(ui, p, "Clear", Msg.ClearLogs),
+                    ],
+                    8,
+                ),
+                ui.div()
+                    .named("activity-scroller")
+                    .h(160)
+                    .overflow_y_scroll()
+                    .child(vbox(ui, log_nodes(app, ui, p), 6)),
+            ],
+        )
+        .grow(1.0)
+    } else {
+        card(
+            ui,
+            p,
+            [
+                section_title(ui, p, "Activity", "hidden by a menu item"),
+                muted(ui, p, "Use Demo → Activity log to bring the log back.", 12),
+                ghost_button(ui, p, "Show log", Msg.ShowActivity),
+            ],
+        )
+        .grow(1.0)
+    }
+    vbox(
+        ui,
+        [
+            hero,
+            stats,
+            hbox(ui, [timer, activity], 12),
+            card(
+                ui,
+                p,
+                [
+                    hbox(
+                        ui,
+                        [
+                            section_title(ui, p, "Overlays and shortcuts", "absolute positioning"),
+                            ui.spacer(),
+                            primary_button(ui, p, "Open modal", Msg.OpenModal),
+                            ghost_button(ui, p, "Cycle theme", Msg.CycleTheme),
+                        ],
+                        8,
+                    ),
+                ],
+            ),
+        ],
+        16,
+    )
+}
+
+fn log_nodes(app: App, ui: gpui.Ui<App, Msg>, p: Palette) -> Vec<gpui.Node<App, Msg>> {
+    let nodes: Vec<gpui.Node<App, Msg>> = []
+    if app.logs.len() == 0u64 {
+        nodes.push(muted(ui, p, "Nothing logged yet.", 12))
+    }
+    for line in app.logs {
+        nodes.push(hbox(ui, [pill(ui, p, "•", p.accent), muted(ui, p, line, 12)], 8))
+    }
+    nodes
+}
+
+fn widgets(app: App, ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg> needs { gpui.Shim } {
+    let composer = ui.input_with(
+        app.draft,
+        "Click and type a todo…",
+        .{ on_change: .Some(Msg.DraftChanged), on_submit: .Some(Msg.AddTodo) },
+    )
+    .grow(1.0)
+    .px(11)
+    .py(7)
+    .bg(p.sunken)
+    .border(1, p.line)
+    .rounded(8)
+    let filters = hbox(
+        ui,
+        [
+            quiet_button(ui, p, "All", Msg.Filter(0)),
+            quiet_button(ui, p, "Open", Msg.Filter(1)),
+            quiet_button(ui, p, "Done", Msg.Filter(2)),
+        ],
+        6,
+    )
+    let rows: Vec<gpui.Node<App, Msg>> = []
+    for pair in app.filtered() {
+        let (index, todo) = pair
+        let mark = if todo.done { "☑" } else { "☐" }
+        let title = todo.title.clone()
+        let row_text = "$mark  $title"
+        let color = if todo.done { p.faint } else { p.ink }
+        let toggle_row = ui.div()
+            .flex_row()
+            .items_center()
+            .grow(1.0)
+            .px(8)
+            .py(6)
+            .rounded(7)
+            .cursor_pointer()
+            .hover_bg(p.sunken)
+            .on_click(Msg.ToggleTodo(index))
+            .child(ui.text_view(row_text).text_size(13).text_color(color))
+        rows.push(hbox(
+            ui,
+            [toggle_row, quiet_button(ui, p, "✕", Msg.DeleteTodo(index))],
+            4,
+        ))
+    }
+    if rows.len() == 0u64 {
+        rows.push(muted(ui, p, "No todos in this filter.", 12))
+    }
+    let todo_card = card(
+        ui,
+        p,
+        [
+            section_title(ui, p, "Todos", "root keyboard capture, filters, toggle"),
+            hbox(ui, [composer, primary_button(ui, p, "Add", Msg.AddTodo)], 8),
+            filters,
+            vbox(ui, rows, 2),
+        ],
+    )
+    let segments: Vec<gpui.Node<App, Msg>> = []
+    for index in 0u64..20u64 {
+        let active = index.to_i64() < app.progress / 5i64
+        segments.push(
+            ui.div()
+                .h(9)
+                .grow(1.0)
+                .rounded(4)
+                .bg(if active { p.accent } else { p.line }),
+        )
+    }
+    let progress = card(
+        ui,
+        p,
+        [
+            hbox(
+                ui,
+                [
+                    section_title(ui, p, "Progress", "flex and color"),
+                    ui.spacer(),
+                    muted(ui, p, "${app.progress}%", 12),
+                ],
+                8,
+            ),
+            hbox(ui, segments, 3),
+            hbox(
+                ui,
+                [
+                    ghost_button(ui, p, "−10", Msg.ProgressDelta(-10)),
+                    ghost_button(ui, p, "+10", Msg.ProgressDelta(10)),
+                    quiet_button(ui, p, "Reset", Msg.ProgressReset),
+                ],
+                8,
+            ),
+        ],
+    )
+    let showcase = card(
+        ui,
+        p,
+        [
+            section_title(ui, p, "Styling", "rounded, shadow, opacity, hover"),
+            hbox(
+                ui,
+                [
+                    ui.div().w(54).h(54).rounded(12).bg(p.accent).shadow(.Md),
+                    ui.div().w(54).h(54).rounded(999).bg(p.success).opacity(0.7),
+                    ui.div().w(54).h(54).rounded(4).bg(p.warning).border(2, p.ink),
+                    ui.div()
+                        .w(54)
+                        .h(54)
+                        .rounded(6)
+                        .bg(p.raised)
+                        .border_top(3)
+                        .border_left(3)
+                        .border_color(p.accent),
+                    ui.div()
+                        .px(10)
+                        .py(8)
+                        .rounded(8)
+                        .bg(p.sunken)
+                        .cursor(.IBeam)
+                        .child(ui.text_view("text cursor").text_size(11).text_color(p.dim)),
+                    ui.div()
+                        .px(12)
+                        .py(8)
+                        .rounded(8)
+                        .bg(p.sunken)
+                        .cursor_pointer()
+                        .hover_bg(p.accent)
+                        .hover_color(p.accent_ink)
+                        .active_bg(p.success)
+                        .child(ui.text_view("Hover me").text_size(12).text_color(p.ink)),
+                ],
+                10,
+            ),
+        ],
+    )
+    let long_rows: Vec<gpui.Node<App, Msg>> = []
+    for index in 0u64..40u64 {
+        let n = index + 1u64
+        long_rows.push(hbox(
+            ui,
+            [
+                pill(ui, p, "#$n", p.faint),
+                muted(ui, p, "Scrollable row $n", 12),
+            ],
+            8,
+        ))
+    }
+    let scrolled_px = gpui.scroll_offset("widgets-scroller").1.to_i64()
+    let scroller = card(
+        ui,
+        p,
+        [
+            hbox(
+                ui,
+                [
+                    section_title(ui, p, "Scrolling", "overflow-y: scroll + scroll_to"),
+                    ui.spacer(),
+                    quiet_button(ui, p, "Top", Msg.ScrollWidgetsTop),
+                    quiet_button(ui, p, "Bottom", Msg.ScrollWidgetsBottom),
+                ],
+                8,
+            ),
+            ui.div()
+                .named("widgets-scroller")
+                .h(190)
+                .overflow_y_scroll()
+                .child(vbox(ui, long_rows, 4)),
+            muted(
+                ui,
+                p,
+                "scrolled $scrolled_px px",
+                11,
+            ),
+        ],
+    )
+    vbox(
+        ui,
+        [
+            hbox(
+                ui,
+                [
+                    todo_card.grow(1.0),
+                    vbox(ui, [progress.w_full(), showcase.w_full()], 12).grow(1.0),
+                ],
+                12,
+            ),
+            hbox(
+                ui,
+                [
+                    scroller.grow(1.0),
+                    card(
+                        ui,
+                        p,
+                        [
+                            section_title(ui, p, "Modal", "absolute overlay"),
+                            muted(ui, p, "Open a native overlay built from absolute-positioned divs.", 12),
+                            primary_button(ui, p, "Open modal", Msg.OpenModal),
+                        ],
+                    )
+                    .grow(1.0),
+                ],
+                12,
+            ),
+        ],
+        16,
+    )
+}
+
+priv fn canvas_page(ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg> {
+    let ops: Vec<gpui.CanvasOp> = []
+    for index in 0u64..5u64 {
+        let y = 0.2 + 0.18 * index.to_f64()
+        ops.push(gpui.canvas_line(0.05, y, 0.95, y, p.line, thickness: 0.0015))
+    }
+    ops.push(gpui.canvas_line(0.05, 0.94, 0.95, 0.94, p.faint, thickness: 0.003))
+    ops.push(gpui.canvas_text(0.05, 0.06, "Monthly activity", p.dim, size: 13.0))
+    for index in 0u64..16u64 {
+        let value = 0.12 + (index * 37u64 % 70u64).to_f64() / 100.0
+        let color = if index % 3u64 == 0u64 {
+            p.accent
+        } else if index % 3u64 == 1u64 {
+            p.success
+        } else {
+            p.warning
+        }
+        ops.push(gpui.canvas_rect(
+            0.07 + index.to_f64() * 0.056,
+            0.92 - value,
+            0.038,
+            value,
+            color,
+            radius: 0.012,
+        ))
+    }
+    for index in 0u64..7u64 {
+        let x = 0.1 + index.to_f64() * 0.13
+        let y = 0.92 - (0.12 + (index * 29u64 % 70u64).to_f64() / 100.0)
+        ops.push(gpui.canvas_circle(x, y, 0.012, p.ink))
+    }
+    let tiles: Vec<gpui.Node<App, Msg>> = []
+    for index in 0u64..6u64 {
+        let color = if index % 3u64 == 0u64 {
+            p.accent
+        } else if index % 3u64 == 1u64 {
+            p.success
+        } else {
+            p.warning
+        }
+        let n = index + 1u64
+        tiles.push(
+            ui.div()
+                .w_full()
+                .h(54)
+                .rounded(10)
+                .bg(color)
+                .flex_row()
+                .items_center()
+                .justify_center()
+                .child(ui.text_view("$n").text_size(18).font_weight(700).text_color(p.accent_ink)),
+        )
+    }
+    let grid_base = ui.div().grid(3).w_full().gap(10)
+    let grid = grid_base
+    for tile in move tiles {
+        grid.children.push(tile)
+    }
+    vbox(
+        ui,
+        [
+            card(
+                ui,
+                p,
+                [
+                    section_title(ui, p, "Canvas", "custom painting from Blood commands"),
+                    muted(ui, p, "Bars, stroked grid lines, dots and text are painted by GPUI's canvas from Blood commands.", 12),
+                    ui.canvas(ops, 900, 240).w_full().rounded(10).bg(p.sunken),
+                    ui.canvas_paths(
+                        [
+                            gpui.canvas_path(
+                                [
+                                    gpui.path_move(0.05, 0.85),
+                                    gpui.path_cubic(0.18, 0.3, 0.26, 0.2, 0.34, 0.55),
+                                    gpui.path_cubic(0.45, 0.9, 0.52, 0.95, 0.62, 0.6),
+                                    gpui.path_cubic(0.7, 0.35, 0.8, 0.25, 0.95, 0.4),
+                                    gpui.path_line(0.95, 0.95),
+                                    gpui.path_line(0.05, 0.95),
+                                    gpui.path_close(),
+                                ],
+                                fill: "#7c9cff33",
+                            ),
+                            gpui.canvas_path(
+                                [gpui.path_move(0.05, 0.5), gpui.path_line(0.95, 0.5)],
+                                stroke: p.faint.clone(),
+                                width: 1.0,
+                                dash: [5.0, 5.0],
+                            ),
+                            gpui.canvas_path(
+                                [
+                                    gpui.path_move(0.05, 0.85),
+                                    gpui.path_cubic(0.18, 0.3, 0.26, 0.2, 0.34, 0.55),
+                                    gpui.path_cubic(0.45, 0.9, 0.52, 0.95, 0.62, 0.6),
+                                    gpui.path_cubic(0.7, 0.35, 0.8, 0.25, 0.95, 0.4),
+                                ],
+                                stroke: p.accent.clone(),
+                                width: 3.0,
+                            ),
+                            gpui.canvas_path(
+                                [
+                                    gpui.path_move(0.55, 0.18),
+                                    gpui.path_arc(0.08, 0.08, 0.0, true, false, 0.73, 0.18),
+                                ],
+                                stroke: p.warning.clone(),
+                                width: 3.0,
+                            ),
+                        ],
+                        900,
+                        220,
+                    )
+                    .w_full()
+                    .rounded(10)
+                    .bg(p.sunken),
+                    muted(ui, p, "Cubic Béziers, a translucent fill, a dashed guide and an arc, all built from Blood path commands.", 11),
+                ],
+            ),
+            hbox(
+                ui,
+                [
+                    card(
+                        ui,
+                        p,
+                        [
+                            section_title(ui, p, "Grid", "three columns"),
+                            grid,
+                        ],
+                    )
+                    .grow(1.0),
+                    card(
+                        ui,
+                        p,
+                        [
+                            section_title(ui, p, "Image", "local PNG, loading and fallback"),
+                            ui.image("assets/moonbit-gpui-mascot.png", width: 180, height: 180).rounded(20),
+                            muted(ui, p, "The mascot, loaded from disk by GPUI.", 11),
+                            ui.image_with(
+                                "assets/moonbit-gpui-mascot.png",
+                                ui.div()
+                                    .w(120)
+                                    .h(80)
+                                    .rounded(10)
+                                    .bg(p.sunken)
+                                    .flex_row()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(ui.text_view("loading…").text_size(11).text_color(p.faint)),
+                                ui.text_view("missing").text_size(11).text_color(p.danger),
+                            )
+                            .w(120)
+                            .h(80)
+                            .rounded(10),
+                            ui.image_with(
+                                "assets/does-not-exist.png",
+                                ui.text_view("loading…").text_size(11).text_color(p.faint),
+                                ui.div()
+                                    .w(120)
+                                    .h(80)
+                                    .rounded(10)
+                                    .border(1, p.danger)
+                                    .flex_row()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(ui.text_view("image unavailable").text_size(11).text_color(p.danger)),
+                            )
+                            .w(120)
+                            .h(80),
+                        ],
+                    )
+                    .grow(1.0),
+                ],
+                12,
+            ),
+            card(
+                ui,
+                p,
+                [
+                    section_title(ui, p, "What is bound", "beyond painting"),
+                    muted(ui, p, "SVG tinting, menus, native prompts, drag and drop, virtual lists, focus rings, gradients and animation are bound.", 12),
+                    muted(ui, p, "The editor has IME, mouse caret, selection, clipboard and undo/redo; multi-window, dialogs, shortcuts, timers, paths and components are bound too.", 12),
+                ],
+            ),
+        ],
+        16,
+    )
+}
+
+fn timeline(app: App, ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg> {
+    let laps: Vec<gpui.Node<App, Msg>> = []
+    if app.laps.len() == 0u64 {
+        laps.push(muted(ui, p, "No laps yet.", 12))
+    }
+    let index = app.laps.len().to_i64() - 1i64
+    while index >= 0i64 {
+        let ms = app.laps[index.to_u64()]
+        laps.push(hbox(
+            ui,
+            [
+                pill(ui, p, "Lap ${index + 1i64}", p.accent),
+                muted(ui, p, format_ms(ms), 12),
+            ],
+            8,
+        ))
+        index -= 1i64
+    }
+    vbox(
+        ui,
+        [
+            card(
+                ui,
+                p,
+                [
+                    section_title(ui, p, "Keyboard", "captured on the focused root"),
+                    muted(ui, p, "Click the todo input, type, and press Enter. Tab moves focus, ⌘1–7 switch pages, ⌘T cycles the theme, Esc closes the modal.", 12),
+                    hbox(
+                        ui,
+                        [
+                            pill(ui, p, "last key", p.faint),
+                            ui.text_view(app.key_log).text_size(12).text_color(p.accent),
+                        ],
+                        8,
+                    ),
+                ],
+            ),
+            card(
+                ui,
+                p,
+                [
+                    section_title(ui, p, "Laps", "stopwatch state"),
+                    vbox(ui, laps, 6),
+                ],
+            ),
+            card(
+                ui,
+                p,
+                [
+                    section_title(ui, p, "Why this exists", "pure Blood, native target"),
+                    muted(ui, p, "Blood owns the state and describes a tree each frame.", 12),
+                    muted(ui, p, "A small Rust static library turns the tree into GPUI elements and calls back for events.", 12),
+                    muted(ui, p, "No JavaScript, Bun, npm, or node_modules.", 12),
+                ],
+            ),
+        ],
+        16,
+    )
+}
+
+fn settings(app: App, ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg> needs { gpui.Shim } {
+    let info = gpui.window_info()
+    let screens = gpui.displays()
+    let primary = gpui.primary_display()
+    let themes: Vec<gpui.Node<App, Msg>> = []
+    for name in ["dark", "light", "nord"] {
+        let msg = Msg.SetTheme(name.clone())
+        if app.theme == name {
+            themes.push(primary_button(ui, p, name, msg))
+        } else {
+            themes.push(ghost_button(ui, p, name, msg))
+        }
+    }
+    let accents: Vec<gpui.Node<App, Msg>> = []
+    for name in ["theme", "indigo", "emerald", "amber", "rose", "sky"] {
+        let msg = Msg.SetAccent(name.clone())
+        if app.accent == name {
+            accents.push(primary_button(ui, p, name, msg))
+        } else {
+            accents.push(ghost_button(ui, p, name, msg))
+        }
+    }
+    let primary_text = match primary {
+        .Some(screen) => {
+            let sw = screen.width.to_i64()
+            let sh = screen.height.to_i64()
+            let sx = screen.x.to_i64()
+            let sy = screen.y.to_i64()
+            "primary $sw×$sh @ $sx,$sy"
+        }
+        .None => "no primary display"
+    }
+    let resize_note = "resize / move: ${app.resize_note}"
+    let window_note = "window ${info.id} · tag ${if info.tag == "" { "main" } else { info.tag.clone() }} · ${info.width.to_i64()}×${info.height.to_i64()} · scale ${info.scale}"
+    let last_action = "last action: ${app.windows_note} · close an extra window without losing this one"
+    let file_note = "file: ${app.file_note}"
+    let folder_note = "folder: ${app.folder_note}"
+    let save_note = "save: ${app.save_note}"
+    let multi_note = "multi: ${app.multi_note}"
+    let displays_note = "displays: ${screens.len()} · $primary_text"
+    let font_size_text = "${13i64 + app.font_scale}px"
+    let base = vbox(
+        ui,
+        [
+            card(
+                ui,
+                p,
+                [
+                    section_title(ui, p, "Appearance", "inline palette, no CSS"),
+                    muted(ui, p, "Theme", 11),
+                    hbox(ui, themes, 8),
+                    muted(ui, p, "Accent", 11),
+                    hbox(ui, accents, 6),
+                ],
+            ),
+            card(
+                ui,
+                p,
+                [
+                    section_title(ui, p, "Window", "GPUI window controls"),
+                    hbox(
+                        ui,
+                        [
+                            ghost_button(ui, p, "Set title", Msg.WindowSetTitle),
+                            ghost_button(ui, p, "Fullscreen", Msg.Fullscreen),
+                            ghost_button(ui, p, "Minimize", Msg.Minimize),
+                            ghost_button(ui, p, "Quit…", Msg.QuitPrompt),
+                        ],
+                        8,
+                    ),
+                    muted(ui, p, "RunOptions · titlebar normal · min 860×620 · app gmlewis.blood-gpui.demo", 11),
+                    muted(ui, p, resize_note, 11),
+                ],
+            ),
+            card(
+                ui,
+                p,
+                [
+                    section_title(ui, p, "Windows", "multi-window, floating and popup"),
+                    hbox(
+                        ui,
+                        [
+                            ghost_button(ui, p, "Pop out inspector", Msg.OpenInspector),
+                            ghost_button(ui, p, "Quick palette", Msg.OpenPalette),
+                            ghost_button(ui, p, "Resize +100", Msg.ResizePlus100),
+                        ],
+                        8,
+                    ),
+                    muted(ui, p, window_note, 11),
+                    muted(ui, p, last_action, 11),
+                ],
+            ),
+            card(
+                ui,
+                p,
+                [
+                    section_title(ui, p, "Native dialogs", "files, folders, save and a prompt queue"),
+                    hbox(
+                        ui,
+                        [
+                            ghost_button(ui, p, "Open file…", Msg.OpenFileDialog),
+                            ghost_button(ui, p, "Open folder…", Msg.OpenFolderDialog),
+                            ghost_button(ui, p, "Save as…", Msg.SaveDialog),
+                        ],
+                        8,
+                    ),
+                    hbox(
+                        ui,
+                        [
+                            ghost_button(ui, p, "Open several…", Msg.OpenSeveralDialog),
+                            ghost_button(ui, p, "Two prompts", Msg.TwoPrompts),
+                        ],
+                        8,
+                    ),
+                    muted(ui, p, file_note, 11),
+                    muted(ui, p, folder_note, 11),
+                    muted(ui, p, save_note, 11),
+                    muted(ui, p, multi_note, 11),
+                ],
+            ),
+            card(
+                ui,
+                p,
+                [
+                    section_title(ui, p, "Components", "checkbox, slider, progress, tooltip"),
+                    checkbox(ui, p, "Reduce motion", app.reduce_motion, Msg.ReduceMotionToggle),
+                    slider(ui, p, app.slider_value),
+                    progress_bar(ui, p, app.slider_value),
+                    divider(ui, p),
+                    hbox(
+                        ui,
+                        [
+                            tooltip(ui, p, "tip-left", "Hover for a tip", "Anchored to the label's measured bounds.", app.tip_open),
+                            ghost_button(ui, p, "Popover", Msg.PopoverToggle),
+                            ui.spacer(),
+                            tooltip(ui, p, "tip-right", "Near the edge", "This tip snaps back inside the window.", app.tip_right_open),
+                        ],
+                        10,
+                    ),
+                    muted(ui, p, "Drag the slider past its ends; the drag survives the edge.", 11),
+                ],
+            ),
+            card(
+                ui,
+                p,
+                [
+                    section_title(ui, p, "Clipboard and displays", "system integration"),
+                    hbox(
+                        ui,
+                        [
+                            ghost_button(ui, p, "Copy", Msg.ClipboardCopy),
+                            ghost_button(ui, p, "Paste", Msg.ClipboardPaste),
+                            ui.text_view(app.clipboard_note).text_size(11).text_color(p.dim),
+                        ],
+                        8,
+                    ),
+                    muted(ui, p, displays_note, 11),
+                ],
+            ),
+            card(
+                ui,
+                p,
+                [
+                    section_title(ui, p, "Typography", "font scale"),
+                    hbox(
+                        ui,
+                        [
+                            ghost_button(ui, p, "A−", Msg.FontMinus),
+                            ui.text_view(font_size_text).text_size(13).text_color(p.ink),
+                            ghost_button(ui, p, "A+", Msg.FontPlus),
+                        ],
+                        10,
+                    ),
+                ],
+            ),
+        ],
+        16,
+    )
+    if app.popover_open {
+        base.child(
+            ui.anchored(
+                card(
+                    ui,
+                    p,
+                    [
+                        hbox(
+                            ui,
+                            [
+                                section_title(ui, p, "Popover", "anchored above siblings"),
+                                ui.spacer(),
+                                quiet_button(ui, p, "✕", Msg.PopoverClose),
+                            ],
+                            8,
+                        ),
+                        muted(ui, p, "Laid out next to window coordinates and snapped away from the edges.", 11),
+                    ],
+                )
+                .w(280)
+                .shadow(.Xl),
+                640.0,
+                220.0,
+                priority: 5,
+            ),
+        )
+    } else {
+        base
+    }
+}
+
+priv fn about(ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg> {
+    vbox(
+        ui,
+        [
+            card(
+                ui,
+                p,
+                [
+                    section_title(ui, p, "Blood × gpui", "experimental native bindings"),
+                    muted(ui, p, "This app is a Blood program compiled to a native binary.", 12),
+                    muted(ui, p, "It builds an element tree, serializes it to JSON, and a Rust static library turns it into GPUI elements.", 12),
+                    muted(ui, p, "Input events come back as JSON.", 12),
+                    muted(ui, p, "It covers flex and grid layout, spacing, colors, gradients, per-side borders, radii, shadows, opacity and scrolling.", 12),
+                    muted(ui, p, "Hover/active/focus styles, mouse, keyboard, drop events, timers, menus, prompts and window events are bound too.", 12),
+                    muted(ui, p, "Canvas paints rects, circles, paths and text; SVG can be tinted; lists are virtualized to 10,000 rows.", 12),
+                ],
+            ),
+            card(
+                ui,
+                p,
+                [
+                    section_title(ui, p, "Developer experience", "native, no JavaScript"),
+                    muted(ui, p, "One native binary with direct GPUI APIs; the Rust shim is rebuilt and the app relinked when the ABI changes.", 12),
+                    para(ui, p, "This paragraph is deliberately long and is not split by hand, so it exercises GPUI's automatic text wrapping against the card width. If wrapping regressed it would run straight past the right edge of the card instead of flowing onto another line.", 12),
+                ],
+            ),
+            card(
+                ui,
+                p,
+                [
+                    section_title(ui, p, "Toolchain", "no JavaScript"),
+                    muted(ui, p, "blood build · Rust staticlib · system frameworks", 12),
+                    muted(ui, p, "Apache-2.0 · gmlewis/blood-gpui", 11),
+                ],
+            ),
+        ],
+        16,
+    )
+}
+
+fn modal_overlay(app: App, ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg> {
+    let dialog = card(
+        ui,
+        p,
+        [
+            hbox(
+                ui,
+                [
+                    section_title(ui, p, "Modal", "absolute-positioned div"),
+                    ui.spacer(),
+                    quiet_button(ui, p, "✕", Msg.CloseModal(false)),
+                ],
+                10,
+            ),
+            muted(ui, p, "An absolutely positioned backdrop and card, both described from Blood. Escape closes it.", 12).w_full(),
+            hbox(
+                ui,
+                [
+                    primary_button(ui, p, "Close", Msg.CloseModal(true)),
+                    ghost_button(ui, p, "Stay", Msg.Stay),
+                ],
+                8,
+            ),
+        ],
+    )
+    ui.div()
+        .absolute()
+        .top(0)
+        .left(0)
+        .w_full()
+        .h_full()
+        .bg("#00000099")
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .on_click(Msg.CloseModal(false))
+        .child(dialog.w(420).shadow(.Xl))
+}
+
+priv fn inspector_view(app: App, ui: gpui.Ui<App, Msg>) -> gpui.Node<App, Msg> needs { gpui.Shim } {
+    let p = app.palette()
+    let info = gpui.window_info()
+    let rows: Vec<gpui.Node<App, Msg>> = [
+        section_title(ui, p, "Window", "live geometry"),
+        hbox(ui, [muted(ui, p, "window id", 11), ui.spacer(), ui.text_view("${info.id}").text_size(12).text_color(p.accent)], 8),
+        hbox(ui, [muted(ui, p, "tag", 11), ui.spacer(), ui.text_view(info.tag).text_size(12).text_color(p.accent)], 8),
+        hbox(
+            ui,
+            [
+                muted(ui, p, "bounds", 11),
+                ui.spacer(),
+                ui.text_view("${info.width.to_i64()}×${info.height.to_i64()}").text_size(12).text_color(p.ink),
+            ],
+            8,
+        ),
+    ]
+    let note_input = ui.input_with(
+        app.inspector_note,
+        "Type in the inspector only…",
+        .{ on_change: .Some(Msg.InspectorChanged) },
+    )
+    .named("inspector-note")
+    .px(11)
+    .py(7)
+    .bg(p.sunken)
+    .border(1, p.line)
+    .rounded(8)
+    let value_note = "value: ${app.inspector_note}"
+    ui.div()
+        .flex_col()
+        .w_full()
+        .h_full()
+        .gap(12)
+        .p(16)
+        .overflow_y_scroll()
+        .bg(p.surface)
+        .text_color(p.ink)
+        .child(
+            hbox(
+                ui,
+                [
+                    ui.text_view("Live inspector").text_size(16).font_weight(700).text_color(p.ink),
+                    ui.spacer(),
+                    pill(ui, p, app.theme, p.accent),
+                ],
+                10,
+            ),
+        )
+        .child(card(ui, p, rows))
+        .child(
+            card(
+                ui,
+                p,
+                [
+                    section_title(ui, p, "Shared state", "one App across both windows"),
+                    hbox(
+                        ui,
+                        [
+                            pill(ui, p, "counter", p.faint),
+                            ui.text_view("${app.count}").text_size(13).text_color(p.ink),
+                            ui.spacer(),
+                            pill(ui, p, "progress", p.faint),
+                            ui.text_view("${app.progress}%").text_size(13).text_color(p.ink),
+                        ],
+                        8,
+                    ),
+                    hbox(
+                        ui,
+                        [
+                            pill(ui, p, "todos", p.faint),
+                            ui.text_view("${app.open_todos()}").text_size(13).text_color(p.ink),
+                            ui.spacer(),
+                            pill(ui, p, "accent", p.faint),
+                            ui.text_view(app.accent).text_size(13).text_color(p.ink),
+                        ],
+                        8,
+                    ),
+                ],
+            ),
+        )
+        .child(
+            card(
+                ui,
+                p,
+                [
+                    section_title(ui, p, "Own input", "separate window-local handlers"),
+                    note_input,
+                    muted(ui, p, value_note, 11),
+                ],
+            ),
+        )
+        .child(
+            card(
+                ui,
+                p,
+                [
+                    section_title(ui, p, "Own scroll", "separate window-local scroll state"),
+                    ui.div()
+                        .named("inspector-activity")
+                        .grow(1.0)
+                        .min_h(60)
+                        .overflow_y_scroll()
+                        .child(vbox(ui, log_nodes(app, ui, p), 6)),
+                ],
+            )
+            .grow(1.0),
+        )
+        .child(
+            hbox(
+                ui,
+                [
+                    ghost_button(ui, p, "Close window", Msg.CloseWindow),
+                    ui.spacer(),
+                    muted(ui, p, "id ${info.id}", 11),
+                ],
+                8,
+            ),
+        )
+}
+
+priv fn palette_view(app: App, ui: gpui.Ui<App, Msg>) -> gpui.Node<App, Msg> {
+    let p = app.palette()
+    ui.div()
+        .flex_col()
+        .w_full()
+        .h_full()
+        .gap(12)
+        .p(16)
+        .bg(p.surface)
+        .text_color(p.ink)
+        .child(
+            hbox(
+                ui,
+                [
+                    ui.text_view("Quick palette").text_size(15).font_weight(700).text_color(p.ink),
+                    ui.spacer(),
+                    pill(ui, p, app.theme, p.accent),
+                ],
+                8,
+            ),
+        )
+        .child(muted(ui, p, "Popup window · changes the main window live", 11))
+        .child(
+            hbox(
+                ui,
+                [
+                    ghost_button(ui, p, "Dark", Msg.SetTheme("dark")),
+                    ghost_button(ui, p, "Light", Msg.SetTheme("light")),
+                ],
+                8,
+            ),
+        )
+        .child(
+            hbox(
+                ui,
+                [
+                    ghost_button(ui, p, "Nord", Msg.SetTheme("nord")),
+                    ghost_button(ui, p, "Close", Msg.CloseWindow),
+                ],
+                8,
+            ),
+        )
+}
+
+// ---------------------------------------------------------------------------
+// Lab: virtual list, drag and drop, focus, animation, SVG, rich text
+// ---------------------------------------------------------------------------
+
+fn lab(app: App, ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg> needs { gpui.Shim } {
+    ui.div()
+        .grid(2)
+        .gap(16)
+        .items_start()
+        .children([
+            lab_list(ui, p),
+            lab_drag(app, ui, p),
+            lab_focus(app, ui, p),
+            lab_motion(ui, p),
+            lab_text(ui, p),
+            lab_runs(ui, p),
+            lab_style(ui, p),
+            lab_clocks(app, ui, p),
+            lab_window(app, ui, p),
+            lab_notes(app, ui, p),
+            lab_scroll(app, ui, p),
+            lab_table(app, ui, p),
+            lab_tree(app, ui, p),
+            lab_key_list(ui, p),
+        ])
+}
+
+fn lab_scroll(app: App, ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg> needs { gpui.Shim } {
+    let rows: Vec<gpui.Node<App, Msg>> = []
+    for index in 0u64..20u64 {
+        let n = index + 1u64
+        let bg = if index % 2u64 == 0u64 { p.surface } else { p.sunken }
+        rows.push(
+            ui.div()
+                .h(22)
+                .flex_row()
+                .items_center()
+                .px(8)
+                .rounded(5)
+                .bg(bg)
+                .child(ui.text_view("Scroll row $n").text_size(11).text_color(p.dim)),
+        )
+    }
+    let extent = gpui.scroll_extent("cust-scroll")
+    let shown_offset = if extent.offset_y > extent.max_y {
+        extent.max_y
+    } else {
+        extent.offset_y
+    }
+    let note = "offset ${shown_offset.to_i64()} of ${extent.max_y.to_i64()} px"
+    let scroll_area = ui.div()
+        .named("cust-scroll")
+        .h(160)
+        .grow(1.0)
+        .overflow_y_scroll()
+        .child(vbox(ui, rows, 4))
+    let bar = custom_scrollbar(ui, p, "cust-scroll", app.scroll_dragging).h(160)
+    card(
+        ui,
+        p,
+        [
+            section_title(ui, p, "Custom scrollbar", "measured extent, window-level drag"),
+            ui.div()
+                .flex_row()
+                .gap(8)
+                .w_full()
+                .child(scroll_area)
+                .child(bar),
+            muted(ui, p, note, 11),
+        ],
+    )
+    .grow(1.0)
+}
+
+fn lab_table(app: App, ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg> {
+    let columns: Vec<str> = ["NAME", "COUNT", "STATUS"]
+    let note = "row ${app.table_selected + 1i64} · click or focus and use Up/Down/Home/End/PgUp/PgDn"
+    card(
+        ui,
+        p,
+        [
+            section_title(ui, p, "Data table", "virtualized: 5,000 rows, sort and select"),
+            virtual_table(
+                ui,
+                p,
+                "lab-table",
+                columns,
+                table_count(),
+                180,
+                24,
+                app.table_sort,
+                app.table_selected,
+                lab_table_row,
+            ),
+            muted(ui, p, note, 11),
+        ],
+    )
+    .grow(1.0)
+}
+
+fn lab_tree(app: App, ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg> {
+    let parents: Vec<str> = ["src", "examples"]
+    let children: Vec<str> = ["main.blood · view.blood · components.blood", "demo/ · hello/"]
+    let note = "selected node ${app.tree_selected} · Enter toggles"
+    card(
+        ui,
+        p,
+        [
+            section_title(ui, p, "Tree", "expand and collapse rows"),
+            tree_view(
+                ui,
+                p,
+                "lab-tree",
+                parents,
+                children,
+                app.tree_open,
+                app.tree_selected,
+            ),
+            muted(ui, p, note, 11),
+        ],
+    )
+    .grow(1.0)
+}
+
+fn lab_key_list(ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg> needs { gpui.Shim } {
+    let top = gpui.list_offset("nav-rows").0
+    let note = "top row ${top + 1i64} of 500"
+    card(
+        ui,
+        p,
+        [
+            section_title(ui, p, "Keyboard list", "focus it, then Home/End/PgUp/PgDn"),
+            key_list(ui, p, "nav-rows", 500, 180, key_list_row),
+            muted(ui, p, note, 11),
+        ],
+    )
+    .grow(1.0)
+}
+
+fn lab_notes(app: App, ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg> {
+    let editor_node = ui.editor_with(
+        app.notes,
+        "Write some notes…",
+        .{ on_change: .Some(Msg.NotesChanged) },
+    )
+    .named("notes-editor")
+    .w_full()
+    .h(150)
+    .p(8)
+    .bg(p.sunken)
+    .border(1, p.line)
+    .rounded(8)
+    .overflow_hidden()
+    card(
+        ui,
+        p,
+        [
+            hbox(
+                ui,
+                [
+                    section_title(ui, p, "Notes editor", "IME, click-to-place caret, drag select, undo"),
+                    ui.spacer(),
+                    quiet_button(ui, p, "Undo", Msg.UndoNotes),
+                    quiet_button(ui, p, "Redo", Msg.RedoNotes),
+                ],
+                8,
+            ),
+            editor_node,
+            muted(ui, p, app.notes_info, 11),
+            muted(
+                ui,
+                p,
+                "Click to place the caret, drag to select · IME composition · ↵ newline · Shift+arrows select · ⌘A/⌘C/⌘X/⌘V · ⌘Z/⇧⌘Z undo · Home/End/PgUp/PgDn",
+                11,
+            ),
+        ],
+    )
+    .grow(1.0)
+}
+
+fn lab_list_row(app: App, index: i64) -> gpui.Node<App, Msg> {
+    let ui = gpui.Ui<App, Msg> {}
+    let p = app.palette()
+    let bg = if index % 2i64 == 0i64 { p.surface } else { p.sunken }
+    ui.div()
+        .flex_row()
+        .items_center()
+        .gap(10)
+        .w_full()
+        .h(28)
+        .px(10)
+        .bg(bg)
+        .child(ui.text_view("#${index + 1i64}").text_size(11).text_color(p.faint))
+        .child(ui.text_view("Virtual row ${index + 1i64}").text_size(12).text_color(p.dim))
+}
+
+fn lab_list(ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg> needs { gpui.Shim } {
+    let rows = ui.list("demo-rows", 10000, lab_list_row)
+    let top_row = gpui.list_offset("demo-rows").0 + 1i64
+    let top_note = "top row $top_row of 10000"
+    card(
+        ui,
+        p,
+        [
+            hbox(
+                ui,
+                [
+                    section_title(ui, p, "Virtual list", "10,000 rows, visible ones only"),
+                    ui.spacer(),
+                    quiet_button(ui, p, "Top", Msg.ListTop),
+                    quiet_button(ui, p, "Bottom", Msg.ListBottom),
+                ],
+                8,
+            ),
+            ui.div()
+                .w_full()
+                .h(250)
+                .border(1, p.line)
+                .rounded(10)
+                .overflow_hidden()
+                .child(rows.h_full().w_full()),
+            muted(ui, p, top_note, 11),
+        ],
+    )
+    .grow(1.0)
+}
+
+fn lab_drag(app: App, ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg> {
+    let drop_color = if app.dropped.is_empty() { p.line } else { p.success }
+    let drop_text = if app.dropped.is_empty() {
+        "Drop the chip here"
+    } else {
+        "Dropped: ${app.dropped}"
+    }
+    let chip = ui.div()
+        .named("drag-chip")
+        .px(14)
+        .py(10)
+        .rounded(9)
+        .bg(p.accent)
+        .cursor(.OpenHand)
+        .hover_bg(p.ink)
+        .drag_with(gpui.drag_payload("Gem"), ghost_color: p.accent.clone(), ghost_label: "Gem")
+        .child(
+            ui.text_view("Drag me")
+                .text_color(p.accent_ink)
+                .text_size(12)
+                .font_weight(600),
+        )
+    let drop_zone = ui.div()
+        .named("drop-zone")
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .grow(1.0)
+        .h(64)
+        .border(2, drop_color)
+        .border_dashed()
+        .rounded(10)
+        .bg(p.sunken)
+        .on_drop(Msg.Drop)
+        .child(ui.text_view(drop_text).text_size(12).text_color(p.dim))
+    card(
+        ui,
+        p,
+        [
+            section_title(ui, p, "Drag and drop", "GPUI on_drag and on_drop"),
+            hbox(ui, [chip, drop_zone], 12),
+            muted(ui, p, "Drag the chip onto the dashed zone.", 11),
+        ],
+    )
+    .grow(1.0)
+}
+
+priv fn focusable_button(
+    ui: gpui.Ui<App, Msg>,
+    p: Palette,
+    id: str,
+    label: str,
+    tab: i64,
+) -> gpui.Node<App, Msg> {
+    ui.div()
+        .named(id)
+        .focusable(tab_index: tab)
+        .focus_ring(p.accent, width: 2)
+        .px(12)
+        .py(8)
+        .rounded(9)
+        .bg(p.sunken)
+        .cursor_pointer()
+        .hover_bg(p.raised)
+        .on_click(Msg.FocusTo(id.clone()))
+        .on_focus(Msg.Focused)
+        .child(ui.text_view(label).text_size(12).text_color(p.ink))
+}
+
+fn lab_focus(app: App, ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg> needs { gpui.Shim } {
+    let focused = gpui.focused_id()
+    let focused_text = if focused == "" { "none" } else { focused.clone() }
+    let last_text = if app.last_focus == "" { "—" } else { app.last_focus.clone() }
+    let last_note = "last: $last_text"
+    card(
+        ui,
+        p,
+        [
+            section_title(ui, p, "Focus and tab order", "focus ring, on_focus, on_blur"),
+            hbox(
+                ui,
+                [
+                    focusable_button(ui, p, "focus-a", "Focusable A", 1),
+                    focusable_button(ui, p, "focus-b", "Focusable B", 2),
+                    quiet_button(ui, p, "Next ⇥", Msg.FocusNext),
+                    quiet_button(ui, p, "Blur", Msg.BlurFocus),
+                ],
+                8,
+            ),
+            hbox(
+                ui,
+                [
+                    pill(ui, p, "focused", p.faint),
+                    ui.text_view(focused_text).text_size(12).text_color(p.accent),
+                    ui.spacer(),
+                    muted(ui, p, last_note, 11),
+                ],
+                8,
+            ),
+            muted(ui, p, "Press Tab or use the buttons to move focus.", 11),
+        ],
+    )
+    .grow(1.0)
+}
+
+priv fn lab_motion(ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg> {
+    card(
+        ui,
+        p,
+        [
+            section_title(ui, p, "Gradient, animation, SVG", "linear_gradient, with_animation"),
+            ui.div()
+                .w_full()
+                .h(78)
+                .rounded(12)
+                .bg_gradient(135.0, p.accent, p.success)
+                .flex_row()
+                .items_center()
+                .justify_center()
+                .gap(12)
+                .child(ui.svg("assets/logo.svg", color: p.accent_ink.clone(), width: 44, height: 44))
+                .child(
+                    ui.text_view("Tinted SVG on a gradient")
+                        .text_color(p.accent_ink)
+                        .text_size(14)
+                        .font_weight(700),
+                ),
+            hbox(
+                ui,
+                [
+                    ui.div()
+                        .w(10)
+                        .h(10)
+                        .rounded(999)
+                        .bg(p.warning)
+                        .pulse_opacity(0.2, 1.0, duration_ms: 1200),
+                    muted(ui, p, "pulsing dot", 12),
+                    ui.spacer(),
+                    ui.div()
+                        .animate_opacity(0.0, 1.0, duration_ms: 900, easing: .EaseOut)
+                        .px(10)
+                        .py(5)
+                        .rounded(7)
+                        .bg(p.sunken)
+                        .child(ui.text_view("fade-in badge").text_size(11).text_color(p.dim)),
+                ],
+                10,
+            ),
+        ],
+    )
+    .grow(1.0)
+}
+
+priv fn lab_text(ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg> {
+    card(
+        ui,
+        p,
+        [
+            section_title(ui, p, "Rich text", "italic, underline, line clamp, families"),
+            hbox(
+                ui,
+                [
+                    ui.text_view("Italic").italic().text_size(13).text_color(p.ink),
+                    ui.text_view("Underlined").underline().text_size(13).text_color(p.ink),
+                    ui.text_view("Struck").strikethrough().text_size(13).text_color(p.ink),
+                    ui.text_view("Georgia").font_family("Georgia").text_size(13).text_color(p.ink),
+                    ui.text_view("office fi").disable_ligatures().text_size(13).text_color(p.ink),
+                ],
+                14,
+            ),
+            ui.text_view(
+                "This paragraph is clamped to two lines. It keeps going well past the visible area so the line clamp has something to hide, exactly the way a summary cell in a table would behave.",
+            )
+            .line_clamp(2)
+            .w_full()
+            .text_size(12)
+            .text_color(p.dim),
+        ],
+    )
+    .grow(1.0)
+}
+
+priv fn lab_runs(ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg> {
+    card(
+        ui,
+        p,
+        [
+            section_title(ui, p, "Rich inline text", "styled runs inside one line"),
+            ui.text_runs([
+                gpui.span("fn ", color: p.accent.clone(), bold: true),
+                gpui.span("main", color: p.ink.clone(), bold: true),
+                gpui.span("() { ", color: p.dim.clone()),
+                gpui.span("// entry point", color: p.faint.clone(), italic: true),
+                gpui.span(" }", color: p.dim.clone()),
+            ])
+            .text_size(13),
+            ui.text_runs([
+                gpui.span("Search: ", color: p.faint.clone()),
+                gpui.span("gpui", color: p.ink.clone(), bold: true, background: p.sunken.clone()),
+                gpui.span(" binding for ", color: p.dim.clone()),
+                gpui.span("Blood", color: p.accent.clone(), underline: true),
+                gpui.span(" — deprecated", color: p.danger.clone(), strikethrough: true),
+            ])
+            .text_size(13),
+            muted(ui, p, "Each run can change color, weight, slant, underline and background.", 11),
+        ],
+    )
+    .grow(1.0)
+}
+
+priv fn lab_style(ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg> {
+    let grid_base = ui.div()
+        .grid(2)
+        .gap(8)
+        .w_full()
+        .child(
+            ui.div()
+                .col_span(2)
+                .h(28)
+                .rounded(6)
+                .bg(p.sunken)
+                .flex_row()
+                .items_center()
+                .px(8)
+                .child(ui.text_view("col span 2").text_size(11).text_color(p.dim)),
+        )
+        .child(
+            ui.div()
+                .row_span(2)
+                .h(64)
+                .rounded(6)
+                .bg(p.sunken)
+                .flex_row()
+                .items_center()
+                .justify_center()
+                .child(ui.text_view("row span 2").text_size(11).text_color(p.dim)),
+        )
+        .child(
+            ui.div()
+                .h(28)
+                .rounded(6)
+                .bg(p.sunken)
+                .flex_row()
+                .items_center()
+                .px(8)
+                .child(ui.text_view("cell").text_size(11).text_color(p.dim)),
+        )
+        .child(
+            ui.div()
+                .h(28)
+                .rounded(6)
+                .bg(p.sunken)
+                .hover_bg(p.accent)
+                .active_bg(p.success)
+                .cursor_pointer()
+                .hover_style("borderRadius", gpui.Json.number(999.0))
+                .hover_style("paddingLeft", gpui.Json.number(14.0))
+                .hover_style("fontSize", gpui.Json.number(13.0))
+                .hover_style("shadow", gpui.Json.string("md"))
+                .active_style("fontSize", gpui.Json.number(11.0))
+                .flex_row()
+                .items_center()
+                .px(8)
+                .child(ui.text_view("hover refinement").text_size(11).text_color(p.dim)),
+        )
+        .child(
+            ui.div()
+                .named("style-focus")
+                .focusable()
+                .focus_style("backgroundColor", gpui.Json.string(p.success))
+                .on_click(Msg.FocusTo("style-focus"))
+                .px(10)
+                .py(6)
+                .rounded(7)
+                .bg(p.sunken)
+                .child(ui.text_view("focus me: focus refinement").text_size(11).text_color(p.ink)),
+        )
+        .child(
+            ui.div()
+                .w_full()
+                .overflow_hidden()
+                .child(
+                    ui.text_view("This line is far too long for its box and is truncated with an ellipsis instead of overflowing the card.")
+                        .text_size(12)
+                        .text_color(p.dim)
+                        .white_space(.Nowrap)
+                        .text_overflow_truncate(),
+                ),
+        )
+    card(
+        ui,
+        p,
+        [
+            section_title(ui, p, "Style depth", "corners, spans, patterns, OKLab"),
+            hbox(
+                ui,
+                [
+                    ui.div().w(54).h(54).rounded_corners(18, 4, 18, 4).bg(p.accent),
+                    ui.div()
+                        .w(54)
+                        .h(54)
+                        .pattern_slash(p.faint, width: 1.0, interval: 5.0)
+                        .bg(p.sunken)
+                        .border(1, p.line),
+                    ui.div()
+                        .w(120)
+                        .h(54)
+                        .rounded(10)
+                        .bg_gradient(120.0, p.accent, p.success, color_space: .Oklab),
+                    ui.text_view("wavy underline")
+                        .text_size(13)
+                        .text_color(p.ink)
+                        .underline_style(color: p.warning.clone(), thickness: 1.0, wavy: true),
+                ],
+                10,
+            ),
+            grid_base,
+        ],
+    )
+    .grow(1.0)
+}
+
+fn lab_clocks(app: App, ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg> needs { gpui.Shim } {
+    let phase = gpui.animation_phase(9i64)
+    let phase_pct = (phase * 100.0).to_i64()
+    let ease = gpui.easing_at(.EaseOut, 0.5)
+    let note = "eased phase $phase_pct% · easeOut(0.5) = $ease"
+    card(
+        ui,
+        p,
+        [
+            section_title(ui, p, "Clocks", "tick, delay and an eased animation"),
+            hbox(
+                ui,
+                [
+                    pill(ui, p, "ticks", p.faint),
+                    ui.text_view("${app.clock_ticks}").text_size(13).text_color(p.accent),
+                    ui.spacer(),
+                    quiet_button(ui, p, "Start tick", Msg.StartTick),
+                    quiet_button(ui, p, "Stop tick", Msg.StopTick),
+                ],
+                8,
+            ),
+            hbox(
+                ui,
+                [
+                    ghost_button(ui, p, "Delay 800ms", Msg.DelayStart),
+                    quiet_button(ui, p, "Cancel delay", Msg.DelayCancel),
+                    ui.spacer(),
+                    pill(ui, p, if app.anim_playing { "animating" } else { "idle" }, p.dim),
+                ],
+                8,
+            ),
+            hbox(
+                ui,
+                [
+                    ghost_button(ui, p, "Animate", Msg.AnimStart),
+                    quiet_button(ui, p, "Pause", Msg.AnimPause),
+                    quiet_button(ui, p, "Resume", Msg.AnimResume),
+                    quiet_button(ui, p, "Stop", Msg.AnimStop),
+                ],
+                8,
+            ),
+            progress_bar(ui, p, phase_pct),
+            muted(ui, p, note, 11),
+        ],
+    )
+    .grow(1.0)
+}
+
+priv fn keyed_scope(
+    ui: gpui.Ui<App, Msg>,
+    p: Palette,
+    id: str,
+    label_text: str,
+    context: str,
+) -> gpui.Node<App, Msg> {
+    ui.div()
+        .named(id)
+        .key_context(context)
+        .focusable(tab_index: 3)
+        .focus_ring(p.accent, width: 2)
+        .px(12)
+        .py(7)
+        .rounded(8)
+        .bg(p.sunken)
+        .cursor_pointer()
+        .hover_bg(p.raised)
+        .on_click(Msg.FocusTo(id.clone()))
+        .child(ui.text_view(label_text).text_size(12).text_color(p.ink))
+}
+
+fn lab_window(app: App, ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg> {
+    let resize_note = "resize / move: ${app.resize_note}"
+    let menu_prompt = "menu: ${app.menu_note} · prompt: ${app.prompt_answer}"
+    let action_note = "key action: ${app.action_note}"
+    let scope_note = "⇧⌘K scope: ${app.context_note}"
+    card(
+        ui,
+        p,
+        [
+            section_title(ui, p, "Window events", "options and live events"),
+            muted(ui, p, resize_note, 12),
+            muted(ui, p, menu_prompt, 12),
+            muted(ui, p, action_note, 12),
+            muted(ui, p, scope_note, 12),
+            hbox(
+                ui,
+                [
+                    keyed_scope(ui, p, "ctx-alpha", "Alpha scope", "AlphaKeys"),
+                    keyed_scope(ui, p, "ctx-beta", "Beta scope", "BetaKeys"),
+                ],
+                8,
+            ),
+            hbox(
+                ui,
+                [
+                    ghost_button(ui, p, "Focus A", Msg.FocusTo("focus-a")),
+                    ghost_button(ui, p, "Confirm…", Msg.ConfirmPrompt),
+                    ghost_button(ui, p, "Fullscreen", Msg.Fullscreen),
+                ],
+                8,
+            ),
+        ],
+    )
+    .grow(1.0)
+}

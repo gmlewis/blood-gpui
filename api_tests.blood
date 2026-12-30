@@ -1,0 +1,89 @@
+namespace gpui
+
+test "window options and menu keys serialize" {
+    let options = RunOptions.new()
+        .title("Inspector")
+        .size(380, 660)
+        .kind(.Floating)
+        .tag("inspector")
+    let options_json = options.to_json().stringify()
+    assert options_json.contains("\"kind\":\"floating\"")
+    assert options_json.contains("\"tag\":\"inspector\"")
+    let menu_val = menu("File", [
+        menu_action_with_key("Save", 11, "cmd-s"),
+    ])
+    let menu_json = menu_val.to_json().stringify()
+    assert menu_json.contains("\"keys\":\"cmd-s\"")
+}
+
+test "window options serialize enum kinds and new fields" {
+    let options = RunOptions.new()
+        .kind(.Dialog)
+        .titlebar(.Transparent)
+        .background(.Mica)
+        .decorations(.Client)
+        .display_id(7)
+        .traffic_light_position(12.0, 8.0)
+        .tabbing_identifier("demo")
+        .app_owns_titlebar_drag(true)
+        .use_display_p3(true)
+        .inactive_frame_interval(0)
+    let json = options.to_json().stringify()
+    assert json.contains("\"kind\":\"dialog\"")
+    assert json.contains("\"titlebar\":\"transparent\"")
+    assert json.contains("\"background\":\"mica\"")
+    assert json.contains("\"decorations\":\"client\"")
+    assert json.contains("\"displayId\":7")
+    assert json.contains("\"trafficLightX\":12")
+    assert json.contains("\"tabbingIdentifier\":\"demo\"")
+    assert json.contains("\"appOwnsTitlebarDrag\":true")
+    assert json.contains("\"useDisplayP3\":true")
+    assert json.contains("\"inactiveFrameInterval\":null")
+}
+
+test "menus serialize checked items and services entries" {
+    let menus = [
+        menu("File", [
+            menu_action("Save", 1, checked: true),
+            menu_action("Export", 2, disabled: true),
+            menu_services(),
+        ]),
+    ]
+    let json = menus[0].to_json().stringify()
+    assert json.contains("\"checked\":true")
+    assert json.contains("\"disabled\":true")
+    assert json.contains("\"type\":\"services\"")
+}
+
+test "capture_info_from_json parses success and error responses" {
+    let ok_json = Json.parse("{\"ok\":true,\"width\":1600,\"height\":1200,\"scale\":2.0,\"contentOriginX\":0.0,\"contentOriginY\":28.5}") ?? Json.null()
+    match capture_info_from_json(ok_json) {
+        .Ok(info) => {
+            assert info.width == 1600i64
+            assert info.height == 1200i64
+            assert info.scale == 2.0
+            assert info.content_origin_x == 0.0
+            assert info.content_origin_y == 28.5
+        }
+        .Err(message) => {
+            let _ = message
+            assert false
+        }
+    }
+    let err_json = Json.parse("{\"ok\":false,\"error\":\"no active window\"}") ?? Json.null()
+    match capture_info_from_json(err_json) {
+        .Err(message) => assert message == "no active window"
+        .Ok(_) => assert false
+    }
+}
+
+test "run config and menu submenus serialize" {
+    let sub = menu("Theme", [menu_action("Dark", 3)])
+    let m = menu("View", [menu_submenu(sub), menu_separator()])
+    let json = m.to_json().stringify()
+    assert json.contains("\"type\":\"submenu\"")
+    assert json.contains("\"type\":\"separator\"")
+    assert json.contains("\"name\":\"View\"")
+    let cfg = RunConfig {}
+    assert cfg.title == "Blood GPUI" && cfg.width == 1100i64 && cfg.height == 760i64
+}

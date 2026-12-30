@@ -1,0 +1,24 @@
+/// Native GPUI demo entry point.
+namespace gpui.demo
+
+pub fn main() -> u8 {
+    provide { gpui.Shim } {
+        gpui.bind_keys("cmd-k=palette; cmd-shift-i=inspector")
+        // The same stroke resolves differently depending on the focused node's key context.
+        gpui.bind_keys_scoped("AlphaKeys", "cmd-shift-k=alpha-context")
+        gpui.bind_keys_scoped("BetaKeys", "cmd-shift-k=beta-context")
+        let app = App.new()
+        app.install_menus()
+        gpui.run_with_options(
+            move app,
+            window_view,
+            update,
+            gpui.RunOptions.new()
+                .title("Blood × gpui")
+                .size(1180, 820)
+                .min_size(860, 620)
+                .app_id("gmlewis.blood-gpui.demo"),
+        )
+    }
+    0u8
+}

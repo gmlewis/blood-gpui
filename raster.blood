@@ -1,0 +1,770 @@
+/// Pure-Blood 2D `CanvasPath` software rasterizer.
+namespace gpui
+
+/// Straight (non-premultiplied) RGBA pixel buffer, row-major (4 bytes per pixel).
+pub struct RasterImage {
+    pub width: i64
+    pub height: i64
+    pub rgba: Vec<u8>
+}
+
+priv struct RasterSubpath {
+    points: Vec<(f64, f64)>
+    closed: bool
+}
+
+@derive(Copy)
+priv struct RasterEdge {
+    x0: f64
+    y0: f64
+    x1: f64
+    y1: f64
+}
+
+/// Options for `rasterize_paths`.
+pub struct RasterOptions {
+    pub bg: str = "#000000ff"
+    pub supersample: i64 = 2
+    pub stroke_scale: f64 = 1.0
+}
+
+priv fn dmin(a: f64, b: f64) -> f64 { if a < b { a } else { b } }
+
+priv fn dmax(a: f64, b: f64) -> f64 { if a > b { a } else { b } }
+
+priv fn i_min(a: i64, b: i64) -> i64 { if a < b { a } else { b } }
+
+priv fn i_max(a: i64, b: i64) -> i64 { if a > b { a } else { b } }
+
+priv fn raster_hex_digit(c: u8) -> Option<i64> {
+    let code = c.to_i64()
+    if code >= 48i64 && code <= 57i64 {
+        .Some(code - 48i64)
+    } else if code >= 65i64 && code <= 70i64 {
+        .Some(code - 55i64)
+    } else if code >= 97i64 && code <= 102i64 {
+        .Some(code - 87i64)
+    } else {
+        .None
+    }
+}
+
+/// Parse a CSS hex color (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`) into
+/// `(r, g, b, a)` in `0..=255`. Returns `.None` for empty or invalid strings.
+pub fn parse_hex_color(hex: str) -> Option<(i64, i64, i64, i64)> {
+    let n = hex.len()
+    if n < 4u64 || std.text.byte(hex, 0u64) != 35u8 {
+        return .None
+    }
+    let count = (n - 1u64).to_i64()
+    if count != 3i64 && count != 4i64 && count != 6i64 && count != 8i64 {
+        return .None
+    }
+    let digits: Vec<i64> = []
+    for i in 1u64..n {
+        match raster_hex_digit(std.text.byte(hex, i)) {
+            .Some(value) => digits.push(value)
+            .None => return .None
+        }
+    }
+    if count == 3i64 {
+        .Some((digits[0] * 17i64, digits[1] * 17i64, digits[2] * 17i64, 255i64))
+    } else if count == 4i64 {
+        .Some((digits[0] * 17i64, digits[1] * 17i64, digits[2] * 17i64, digits[3] * 17i64))
+    } else if count == 6i64 {
+        .Some((
+            digits[0] * 16i64 + digits[1],
+            digits[2] * 16i64 + digits[3],
+            digits[4] * 16i64 + digits[5],
+            255i64,
+        ))
+    } else {
+        .Some((
+            digits[0] * 16i64 + digits[1],
+            digits[2] * 16i64 + digits[3],
+            digits[4] * 16i64 + digits[5],
+            digits[6] * 16i64 + digits[7],
+        ))
+    }
+}
+
+/// Compute anti-aliased alpha coverage `[0.0, 1.0]` for pixel `(x, y)` inside a
+/// `width × height` rounded rectangle of corner `radius` (in pixels).
+pub fn rounded_rect_coverage(
+    x: i64,
+    y: i64,
+    width: i64,
+    height: i64,
+    radius: f64,
+) -> f64 {
+    if width <= 0i64 || height <= 0i64 {
+        return 0.0
+    }
+    let w = width.to_f64()
+    let h = height.to_f64()
+    let limit = dmin(w, h) / 2.0
+    let r = dmin(dmax(radius, 0.0), limit)
+    let px = x.to_f64() + 0.5 - w / 2.0
+    let py = y.to_f64() + 0.5 - h / 2.0
+    let qx = px.abs() - w / 2.0 + r
+    let qy = py.abs() - h / 2.0 + r
+    let mx = dmax(qx, 0.0)
+    let my = dmax(qy, 0.0)
+    let outside = (mx * mx + my * my).sqrt()
+    let inside = dmin(dmax(qx, qy), 0.0)
+    let dist = outside + inside - r
+    let cov = 0.5 - dist
+    if cov < 0.0 { 0.0 } else if cov > 1.0 { 1.0 } else { cov }
+}
+
+priv fn json_number_at(items: Vec<Json>, index: u64) -> f64 {
+    match items[index] {
+        .Num(value) => value,
+        _ => 0.0
+    }
+}
+
+priv fn distance(x0: f64, y0: f64, x1: f64, y1: f64) -> f64 {
+    let dx = x1 - x0
+    let dy = y1 - y0
+    (dx * dx + dy * dy).sqrt()
+}
+
+priv fn curve_segments(
+    x0: f64,
+    y0: f64,
+    cx: f64,
+    cy: f64,
+    x1: f64,
+    y1: f64,
+) -> i64 {
+    let length = distance(x0, y0, cx, cy) + distance(cx, cy, x1, y1)
+    let n = (length / 8.0).ceil().to_i64()
+    if n < 8i64 { 8i64 } else if n > 64i64 { 64i64 } else { n }
+}
+
+priv fn cubic_segments(
+    x0: f64,
+    y0: f64,
+    c1x: f64,
+    c1y: f64,
+    c2x: f64,
+    c2y: f64,
+    x1: f64,
+    y1: f64,
+) -> i64 {
+    let length = distance(x0, y0, c1x, c1y)
+        + distance(c1x, c1y, c2x, c2y)
+        + distance(c2x, c2y, x1, y1)
+    let n = (length / 8.0).ceil().to_i64()
+    if n < 8i64 { 8i64 } else if n > 64i64 { 64i64 } else { n }
+}
+
+priv fn parse_subpaths(
+    move commands: Vec<Json>,
+    ss_w: f64,
+    ss_h: f64,
+) -> Vec<RasterSubpath> {
+    let subpaths: Vec<RasterSubpath> = []
+    let current: Vec<(f64, f64)> = []
+    let closed = false
+    let has_current = false
+    let cur_x = 0.0
+    let cur_y = 0.0
+    for command in move commands {
+        if command is .Arr(items) && items.len() > 0u64 {
+            let kind: str = match items[0] {
+                .Str(s) => s.clone(),
+                _ => continue
+            }
+            if kind == "move" {
+                if has_current && current.len() > 0u64 {
+                    subpaths.push(RasterSubpath { points: move current, closed })
+                    current = []
+                }
+                let x = if items.len() >= 3u64 {
+                    json_number_at(items, 1u64) * ss_w
+                } else {
+                    0.0
+                }
+                let y = if items.len() >= 3u64 {
+                    json_number_at(items, 2u64) * ss_h
+                } else {
+                    0.0
+                }
+                cur_x = x
+                cur_y = y
+                current = [(x, y)]
+                closed = false
+                has_current = true
+            } else if kind == "line" {
+                if !has_current {
+                    cur_x = 0.0
+                    cur_y = 0.0
+                    current = [(cur_x, cur_y)]
+                    closed = false
+                    has_current = true
+                } else if closed {
+                    let start = (cur_x, cur_y)
+                    subpaths.push(RasterSubpath { points: move current, closed: true })
+                    current = [start]
+                    closed = false
+                }
+                if items.len() >= 3u64 {
+                    let x = json_number_at(items, 1u64) * ss_w
+                    let y = json_number_at(items, 2u64) * ss_h
+                    current.push((x, y))
+                    cur_x = x
+                    cur_y = y
+                }
+            } else if kind == "quad" {
+                if !has_current {
+                    cur_x = 0.0
+                    cur_y = 0.0
+                    current = [(cur_x, cur_y)]
+                    closed = false
+                    has_current = true
+                } else if closed {
+                    let start = (cur_x, cur_y)
+                    subpaths.push(RasterSubpath { points: move current, closed: true })
+                    current = [start]
+                    closed = false
+                }
+                if items.len() >= 5u64 {
+                    let x0 = cur_x
+                    let y0 = cur_y
+                    let cx = json_number_at(items, 1u64) * ss_w
+                    let cy = json_number_at(items, 2u64) * ss_h
+                    let x1 = json_number_at(items, 3u64) * ss_w
+                    let y1 = json_number_at(items, 4u64) * ss_h
+                    let n = curve_segments(x0, y0, cx, cy, x1, y1)
+                    for i in 1i64..n {
+                        let t = i.to_f64() / n.to_f64()
+                        let mt = 1.0 - t
+                        let x = mt * mt * x0 + 2.0 * mt * t * cx + t * t * x1
+                        let y = mt * mt * y0 + 2.0 * mt * t * cy + t * t * y1
+                        current.push((x, y))
+                    }
+                    current.push((x1, y1))
+                    cur_x = x1
+                    cur_y = y1
+                }
+            } else if kind == "cubic" {
+                if !has_current {
+                    cur_x = 0.0
+                    cur_y = 0.0
+                    current = [(cur_x, cur_y)]
+                    closed = false
+                    has_current = true
+                } else if closed {
+                    let start = (cur_x, cur_y)
+                    subpaths.push(RasterSubpath { points: move current, closed: true })
+                    current = [start]
+                    closed = false
+                }
+                if items.len() >= 7u64 {
+                    let x0 = cur_x
+                    let y0 = cur_y
+                    let c1x = json_number_at(items, 1u64) * ss_w
+                    let c1y = json_number_at(items, 2u64) * ss_h
+                    let c2x = json_number_at(items, 3u64) * ss_w
+                    let c2y = json_number_at(items, 4u64) * ss_h
+                    let x1 = json_number_at(items, 5u64) * ss_w
+                    let y1 = json_number_at(items, 6u64) * ss_h
+                    let n = cubic_segments(x0, y0, c1x, c1y, c2x, c2y, x1, y1)
+                    for i in 1i64..n {
+                        let t = i.to_f64() / n.to_f64()
+                        let mt = 1.0 - t
+                        let mt2 = mt * mt
+                        let t2 = t * t
+                        let x = mt2 * mt * x0
+                            + 3.0 * mt2 * t * c1x
+                            + 3.0 * mt * t2 * c2x
+                            + t2 * t * x1
+                        let y = mt2 * mt * y0
+                            + 3.0 * mt2 * t * c1y
+                            + 3.0 * mt * t2 * c2y
+                            + t2 * t * y1
+                        current.push((x, y))
+                    }
+                    current.push((x1, y1))
+                    cur_x = x1
+                    cur_y = y1
+                }
+            } else if kind == "close" {
+                if has_current && current.len() > 0u64 {
+                    closed = true
+                    cur_x = current[0].0
+                    cur_y = current[0].1
+                }
+            }
+        }
+    }
+    if has_current && current.len() > 0u64 {
+        subpaths.push(RasterSubpath { points: move current, closed })
+    }
+    subpaths
+}
+
+priv fn to_byte_clamped(value: f64) -> u8 {
+    let n = (value + 0.5).floor().to_i64()
+    if n < 0i64 {
+        0u8
+    } else if n > 255i64 {
+        255u8
+    } else {
+        n.to_u8()
+    }
+}
+
+priv fn blend_pixel(
+    mut buf: Vec<u8>,
+    offset: u64,
+    color: (i64, i64, i64, i64),
+) {
+    let (sr, sg, sb, sa) = color
+    if sa <= 0i64 {
+        return
+    }
+    if sa >= 255i64 {
+        buf[offset] = sr.to_u8()
+        buf[offset + 1u64] = sg.to_u8()
+        buf[offset + 2u64] = sb.to_u8()
+        buf[offset + 3u64] = 255u8
+        return
+    }
+    let da = buf[offset + 3u64].to_i64()
+    if da <= 0i64 {
+        buf[offset] = sr.to_u8()
+        buf[offset + 1u64] = sg.to_u8()
+        buf[offset + 2u64] = sb.to_u8()
+        buf[offset + 3u64] = sa.to_u8()
+        return
+    }
+    let sa_f = sa.to_f64() / 255.0
+    let da_f = da.to_f64() / 255.0
+    let inv = 1.0 - sa_f
+    let out_a = sa_f + da_f * inv
+    let dr = buf[offset].to_i64().to_f64()
+    let dg = buf[offset + 1u64].to_i64().to_f64()
+    let db = buf[offset + 2u64].to_i64().to_f64()
+    let out_r = (sr.to_f64() * sa_f + dr * da_f * inv) / out_a
+    let out_g = (sg.to_f64() * sa_f + dg * da_f * inv) / out_a
+    let out_b = (sb.to_f64() * sa_f + db * da_f * inv) / out_a
+    buf[offset] = to_byte_clamped(out_r)
+    buf[offset + 1u64] = to_byte_clamped(out_g)
+    buf[offset + 2u64] = to_byte_clamped(out_b)
+    buf[offset + 3u64] = to_byte_clamped(out_a * 255.0)
+}
+
+priv fn fill_subpaths(
+    subpaths: Vec<RasterSubpath>,
+    color: (i64, i64, i64, i64),
+    ss_w: i64,
+    ss_h: i64,
+    mut buf: Vec<u8>,
+) {
+    let edges: Vec<RasterEdge> = []
+    let min_y = 1.0e30
+    let max_y = -1.0e30
+    for subpath in subpaths {
+        let pts = subpath.points
+        let n = pts.len()
+        if n < 2u64 {
+            continue
+        }
+        for i in 0u64..n {
+            let a = pts[i]
+            let b = pts[(i + 1u64) % n]
+            if a.1 < min_y { min_y = a.1 }
+            if a.1 > max_y { max_y = a.1 }
+            if b.1 < min_y { min_y = b.1 }
+            if b.1 > max_y { max_y = b.1 }
+            if a.1 != b.1 {
+                edges.push(RasterEdge { x0: a.0, y0: a.1, x1: b.0, y1: b.1 })
+            }
+        }
+    }
+    if edges.is_empty() {
+        return
+    }
+    let y_start = i_max(0i64, (min_y - 0.5).floor().to_i64())
+    let y_end = i_min(ss_h, (max_y + 0.5).ceil().to_i64() + 1i64)
+    let xs: Vec<f64> = []
+    let row = y_start
+    while row < y_end {
+        let y = row.to_f64() + 0.5
+        xs.clear()
+        for edge in edges {
+            let y0 = edge.y0
+            let y1 = edge.y1
+            if (y0 <= y && y < y1) || (y1 <= y && y < y0) {
+                let t = (y - y0) / (y1 - y0)
+                xs.push(edge.x0 + t * (edge.x1 - edge.x0))
+            }
+        }
+        if xs.len() >= 2u64 {
+            xs.sort()
+            let row_offset = row * ss_w
+            let k = 0u64
+            while k + 1u64 < xs.len() {
+                let left = xs[k]
+                let right = xs[k + 1u64]
+                let start = i_max(0i64, (left - 0.5).ceil().to_i64())
+                let end = i_min(ss_w, (right - 0.5).ceil().to_i64())
+                if end > start {
+                    let x = start
+                    while x < end {
+                        blend_pixel(mut buf, ((row_offset + x) * 4i64).to_u64(), color)
+                        x += 1i64
+                    }
+                }
+                k += 2u64
+            }
+        }
+        row += 1i64
+    }
+}
+
+priv fn draw_capsule(
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+    half_w: f64,
+    ss_w: i64,
+    ss_h: i64,
+    mut mask: Vec<u8>,
+    mut covered: Vec<i64>,
+) {
+    let min_x = dmin(x0, x1) - half_w
+    let max_x = dmax(x0, x1) + half_w
+    let min_y = dmin(y0, y1) - half_w
+    let max_y = dmax(y0, y1) + half_w
+    let start_x = i_max(0i64, (min_x - 0.5).ceil().to_i64())
+    let end_x = i_min(ss_w, (max_x - 0.5).floor().to_i64() + 1i64)
+    let start_y = i_max(0i64, (min_y - 0.5).ceil().to_i64())
+    let end_y = i_min(ss_h, (max_y - 0.5).floor().to_i64() + 1i64)
+    if start_x >= end_x || start_y >= end_y {
+        return
+    }
+    let vx = x1 - x0
+    let vy = y1 - y0
+    let len2 = vx * vx + vy * vy
+    let r2 = half_w * half_w
+    let py_i = start_y
+    while py_i < end_y {
+        let py = py_i.to_f64() + 0.5
+        let wy = py - y0
+        let row = py_i * ss_w
+        let px_i = start_x
+        while px_i < end_x {
+            let px = px_i.to_f64() + 0.5
+            let wx = px - x0
+            let t = if len2 > 1.0e-12 {
+                let raw = (wx * vx + wy * vy) / len2
+                if raw < 0.0 { 0.0 } else if raw > 1.0 { 1.0 } else { raw }
+            } else {
+                0.0
+            }
+            let dx = px - (x0 + t * vx)
+            let dy = py - (y0 + t * vy)
+            if dx * dx + dy * dy <= r2 {
+                let idx = row + px_i
+                let uidx = idx.to_u64()
+                if mask[uidx] == 0u8 {
+                    mask[uidx] = 1u8
+                    covered.push(idx)
+                }
+            }
+            px_i += 1i64
+        }
+        py_i += 1i64
+    }
+}
+
+priv fn stroke_dashed_subpath(
+    pts: Vec<(f64, f64)>,
+    closed: bool,
+    pattern: Vec<f64>,
+    half_w: f64,
+    ss_w: i64,
+    ss_h: i64,
+    mut mask: Vec<u8>,
+    mut covered: Vec<i64>,
+) {
+    let n = pts.len()
+    let seg_count = if closed { n } else { n - 1u64 }
+    let pat_n = pattern.len()
+    let dash_idx = 0u64
+    let pen_down = true
+    let remaining = pattern[0]
+    let s = 0u64
+    while s < seg_count {
+        let a = pts[s]
+        let b = pts[(s + 1u64) % n]
+        let sx = a.0
+        let sy = a.1
+        let dx = b.0 - sx
+        let dy = b.1 - sy
+        let seg_len = (dx * dx + dy * dy).sqrt()
+        if seg_len > 1.0e-9 {
+            let pos = 0.0
+            while pos < seg_len - 1.0e-9 {
+                let spins = 0u64
+                while remaining <= 1.0e-9 && spins <= pat_n {
+                    dash_idx = (dash_idx + 1u64) % pat_n
+                    pen_down = !pen_down
+                    remaining = pattern[dash_idx]
+                    spins += 1u64
+                }
+                if remaining <= 1.0e-9 {
+                    break
+                }
+                let left_len = seg_len - pos
+                let step = dmin(remaining, left_len)
+                if pen_down && step > 1.0e-9 {
+                    let t0 = pos / seg_len
+                    let t1 = (pos + step) / seg_len
+                    draw_capsule(
+                        sx + dx * t0,
+                        sy + dy * t0,
+                        sx + dx * t1,
+                        sy + dy * t1,
+                        half_w,
+                        ss_w,
+                        ss_h,
+                        mut mask,
+                        mut covered,
+                    )
+                }
+                pos += step
+                remaining -= step
+            }
+        }
+        s += 1u64
+    }
+}
+
+priv fn stroke_subpaths(
+    subpaths: Vec<RasterSubpath>,
+    color: (i64, i64, i64, i64),
+    width: f64,
+    dash: Vec<f64>,
+    stroke_scale: f64,
+    ss: i64,
+    ss_w: i64,
+    ss_h: i64,
+    mut buf: Vec<u8>,
+    mut mask: Vec<u8>,
+    mut covered: Vec<i64>,
+) {
+    let ss_f = ss.to_f64()
+    let sw = width * stroke_scale * ss_f
+    if sw <= 0.0 || color.3 <= 0i64 {
+        return
+    }
+    let half_w = sw / 2.0
+    let pattern: Vec<f64> = []
+    if dash.len() > 0u64 {
+        for d in dash {
+            let value = d * stroke_scale * ss_f
+            pattern.push(if value > 0.0 { value } else { 0.0 })
+        }
+        if pattern.len() % 2u64 == 1u64 {
+            let original = pattern.len()
+            for i in 0u64..original {
+                pattern.push(pattern[i])
+            }
+        }
+        let total = 0.0
+        for d in pattern {
+            total += d
+        }
+        if total <= 1.0e-9 {
+            pattern.clear()
+        }
+    }
+    for subpath in subpaths {
+        let pts = subpath.points
+        let n = pts.len()
+        if n == 0u64 {
+            continue
+        }
+        if n == 1u64 {
+            if pattern.is_empty() {
+                draw_capsule(
+                    pts[0].0,
+                    pts[0].1,
+                    pts[0].0,
+                    pts[0].1,
+                    half_w,
+                    ss_w,
+                    ss_h,
+                    mut mask,
+                    mut covered,
+                )
+            }
+            continue
+        }
+        if pattern.is_empty() {
+            for i in 0u64..(n - 1u64) {
+                draw_capsule(
+                    pts[i].0,
+                    pts[i].1,
+                    pts[i + 1u64].0,
+                    pts[i + 1u64].1,
+                    half_w,
+                    ss_w,
+                    ss_h,
+                    mut mask,
+                    mut covered,
+                )
+            }
+            if subpath.closed {
+                draw_capsule(
+                    pts[n - 1u64].0,
+                    pts[n - 1u64].1,
+                    pts[0].0,
+                    pts[0].1,
+                    half_w,
+                    ss_w,
+                    ss_h,
+                    mut mask,
+                    mut covered,
+                )
+            }
+        } else {
+            stroke_dashed_subpath(
+                pts,
+                subpath.closed,
+                pattern,
+                half_w,
+                ss_w,
+                ss_h,
+                mut mask,
+                mut covered,
+            )
+        }
+    }
+    for idx in covered {
+        blend_pixel(mut buf, (idx * 4i64).to_u64(), color)
+        mask[idx.to_u64()] = 0u8
+    }
+    covered.clear()
+}
+
+/// Rasterize `paths` (normalized [0, 1] coordinates, matching `canvas_paths`)
+/// into a `width × height` RGBA buffer.
+pub fn rasterize_paths(
+    paths: Vec<CanvasPath>,
+    width: i64,
+    height: i64,
+    opts: RasterOptions = .{},
+) -> RasterImage {
+    let w = if width < 0i64 { 0i64 } else { width }
+    let h = if height < 0i64 { 0i64 } else { height }
+    let bg_color = match parse_hex_color(opts.bg) {
+        .Some(color) => color,
+        .None => (0i64, 0i64, 0i64, 255i64)
+    }
+    let ss = if opts.supersample < 1i64 { 1i64 } else if opts.supersample > 4i64 { 4i64 } else { opts.supersample }
+    let scale = if opts.stroke_scale < 0.0 { 0.0 } else { opts.stroke_scale }
+    let ss_w = w * ss
+    let ss_h = h * ss
+    let buf = Vec.zeroed_u8((ss_w * ss_h * 4i64).to_u64())
+    let (br, bgc, bb, ba) = bg_color
+    let br_b = br.to_u8()
+    let bg_b = bgc.to_u8()
+    let bb_b = bb.to_u8()
+    let ba_b = ba.to_u8()
+    let i = 0i64
+    while i < ss_w * ss_h {
+        let offset = (i * 4i64).to_u64()
+        buf[offset] = br_b
+        buf[offset + 1u64] = bg_b
+        buf[offset + 2u64] = bb_b
+        buf[offset + 3u64] = ba_b
+        i += 1i64
+    }
+    let mask = Vec.zeroed_u8((ss_w * ss_h).to_u64())
+    let covered: Vec<i64> = []
+    let pi = 0u64
+    while pi < paths.len() {
+        let path = paths[pi]
+        let subpaths = parse_subpaths(path.commands.clone(), ss_w.to_f64(), ss_h.to_f64())
+        if path.fill != "" {
+            match parse_hex_color(path.fill) {
+                .Some(color) => {
+                    if color.3 > 0i64 {
+                        fill_subpaths(subpaths, color, ss_w, ss_h, mut buf)
+                    }
+                }
+                .None => ()
+            }
+        }
+        if path.stroke != "" && path.width > 0.0 {
+            match parse_hex_color(path.stroke) {
+                .Some(color) => {
+                    if color.3 > 0i64 {
+                        stroke_subpaths(
+                            subpaths,
+                            color,
+                            path.width,
+                            path.dash,
+                            scale,
+                            ss,
+                            ss_w,
+                            ss_h,
+                            mut buf,
+                            mut mask,
+                            mut covered,
+                        )
+                    }
+                }
+                .None => ()
+            }
+        }
+        pi += 1u64
+    }
+    if ss == 1i64 {
+        return RasterImage { width: w, height: h, rgba: move buf }
+    }
+    let rgba = Vec.zeroed_u8((w * h * 4i64).to_u64())
+    let inv_count = 1.0 / (ss * ss).to_f64()
+    let y = 0i64
+    while y < h {
+        let x = 0i64
+        while x < w {
+            let sum_a = 0.0
+            let sum_r = 0.0
+            let sum_g = 0.0
+            let sum_b = 0.0
+            let sy = 0i64
+            while sy < ss {
+                let base = (y * ss + sy) * ss_w + x * ss
+                let sx = 0i64
+                while sx < ss {
+                    let offset = ((base + sx) * 4i64).to_u64()
+                    let a = buf[offset + 3u64].to_i64().to_f64()
+                    sum_a += a
+                    sum_r += buf[offset].to_i64().to_f64() * a
+                    sum_g += buf[offset + 1u64].to_i64().to_f64() * a
+                    sum_b += buf[offset + 2u64].to_i64().to_f64() * a
+                    sx += 1i64
+                }
+                sy += 1i64
+            }
+            let out_offset = ((y * w + x) * 4i64).to_u64()
+            if sum_a > 0.0 {
+                rgba[out_offset] = to_byte_clamped(sum_r / sum_a)
+                rgba[out_offset + 1u64] = to_byte_clamped(sum_g / sum_a)
+                rgba[out_offset + 2u64] = to_byte_clamped(sum_b / sum_a)
+                rgba[out_offset + 3u64] = to_byte_clamped(sum_a * inv_count)
+            }
+            x += 1i64
+        }
+        y += 1i64
+    }
+    RasterImage { width: w, height: h, rgba: move rgba }
+}

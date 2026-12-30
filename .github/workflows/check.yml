@@ -1,0 +1,75 @@
+name: check
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  # daily-tests.yml calls this workflow on its daily schedule, so the build
+  # steps are maintained in exactly one place.
+  workflow_call:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    # Linux is the only CI platform (no Windows, no macOS, no matrix).
+    # macOS and Windows are not exercised in CI; see README for local build
+    # instructions.
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config binutils clang \
+            libxkbcommon-dev libwayland-dev libvulkan-dev \
+            libfontconfig-dev libfreetype-dev
+
+      - name: cache Rust dependencies and shim build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/gpui_shim/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('native/gpui_shim/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      - name: install Rust
+        run: |
+          rustup toolchain install 1.100
+          rustup show
+          rustc --version
+          cargo --version
+
+      - name: install Blood
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh | sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: blood version
+        run: blood --version
+
+      - name: build Rust shim
+        run: (cd native/gpui_shim && cargo build --release)
+
+      - name: blood check
+        run: blood check
+
+      - name: fast unit tests
+        run: blood test --skip-tag slow
+
+      - name: native integration tests (longer tests linked against GPUI)
+        run: blood test --tag slow
+
+      - name: build examples
+        run: ./build.sh

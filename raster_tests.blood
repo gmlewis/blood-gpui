@@ -1,0 +1,248 @@
+namespace gpui
+
+priv fn pixel_at(img: RasterImage, x: i64, y: i64) -> (i64, i64, i64, i64) {
+    let i = ((y * img.width + x) * 4i64).to_u64()
+    (
+        img.rgba[i].to_i64(),
+        img.rgba[i + 1u64].to_i64(),
+        img.rgba[i + 2u64].to_i64(),
+        img.rgba[i + 3u64].to_i64(),
+    )
+}
+
+priv fn rect_commands(x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<Json> {
+    [
+        path_move(x0, y0),
+        path_line(x1, y0),
+        path_line(x1, y1),
+        path_line(x0, y1),
+        path_close(),
+    ]
+}
+
+priv fn full_rect_path(fill: str) -> CanvasPath {
+    canvas_path(rect_commands(0.0, 0.0, 1.0, 1.0), fill: fill.clone())
+}
+
+test "parse_hex_color parses CSS hex forms" {
+    assert parse_hex_color("#f0a") == .Some((255i64, 0i64, 170i64, 255i64))
+    assert parse_hex_color("#f0a8") == .Some((255i64, 0i64, 170i64, 136i64))
+    assert parse_hex_color("#1e293b") == .Some((30i64, 41i64, 59i64, 255i64))
+    assert parse_hex_color("#1e293b55") == .Some((30i64, 41i64, 59i64, 85i64))
+    assert parse_hex_color("#00000000") == .Some((0i64, 0i64, 0i64, 0i64))
+    assert parse_hex_color("") is .None
+    assert parse_hex_color("invalid") is .None
+    assert parse_hex_color("#12") is .None
+    assert parse_hex_color("#12345") is .None
+    assert parse_hex_color("123456") is .None
+    assert parse_hex_color("#gggggg") is .None
+}
+
+test "rounded_rect_coverage handles center, corners, arcs and zero radius" {
+    assert rounded_rect_coverage(50, 50, 100, 100, 20.0) == 1.0
+    assert rounded_rect_coverage(0, 0, 100, 100, 10.0) == 0.0
+    let arc = rounded_rect_coverage(3, 2, 100, 100, 10.0)
+    assert arc > 0.0 && arc < 1.0
+    assert rounded_rect_coverage(10, 10, 100, 100, 0.0) == 1.0
+    assert rounded_rect_coverage(0, 0, 100, 100, 0.0) == 1.0
+    assert rounded_rect_coverage(-2, 10, 100, 100, 0.0) == 0.0
+}
+
+test "empty paths render the background color" {
+    let img = rasterize_paths([], 3, 2, bg: "#102030")
+    assert img.width == 3i64
+    assert img.height == 2i64
+    assert img.rgba.len() == 24u64
+    for y in 0i64..2i64 {
+        for x in 0i64..3i64 {
+            assert pixel_at(img, x, y) == (16i64, 32i64, 48i64, 255i64)
+        }
+    }
+    let default_img = rasterize_paths([], 2, 2)
+    assert pixel_at(default_img, 0, 0) == (0i64, 0i64, 0i64, 255i64)
+}
+
+test "axis-aligned rectangle fill covers exactly its interior" {
+    let path = canvas_path(rect_commands(0.25, 0.25, 0.75, 0.75), fill: "#ff0000")
+    let img = rasterize_paths([path], 16, 16, supersample: 1)
+    assert pixel_at(img, 8, 8) == (255i64, 0i64, 0i64, 255i64)
+    assert pixel_at(img, 5, 5) == (255i64, 0i64, 0i64, 255i64)
+    assert pixel_at(img, 1, 1) == (0i64, 0i64, 0i64, 255i64)
+    assert pixel_at(img, 3, 8) == (0i64, 0i64, 0i64, 255i64)
+    assert pixel_at(img, 12, 8) == (0i64, 0i64, 0i64, 255i64)
+    assert pixel_at(img, 8, 3) == (0i64, 0i64, 0i64, 255i64)
+    assert pixel_at(img, 8, 12) == (0i64, 0i64, 0i64, 255i64)
+}
+
+test "even-odd fill punches a hole in concentric subpaths" {
+    let commands: Vec<Json> = []
+    for c in rect_commands(0.05, 0.05, 0.95, 0.95) {
+        commands.push(c.clone())
+    }
+    for c in rect_commands(0.35, 0.35, 0.65, 0.65) {
+        commands.push(c.clone())
+    }
+    let path = canvas_path(commands, fill: "#00ff00")
+    let img = rasterize_paths([path], 20, 20, supersample: 1)
+    assert pixel_at(img, 10, 10) == (0i64, 0i64, 0i64, 255i64)
+    assert pixel_at(img, 2, 10) == (0i64, 255i64, 0i64, 255i64)
+    assert pixel_at(img, 17, 10) == (0i64, 255i64, 0i64, 255i64)
+    assert pixel_at(img, 10, 2) == (0i64, 255i64, 0i64, 255i64)
+    assert pixel_at(img, 10, 17) == (0i64, 255i64, 0i64, 255i64)
+}
+
+test "semi-transparent fill blends over background" {
+    let path = full_rect_path("#ff000080")
+    let img = rasterize_paths([path], 4, 4, bg: "#0000ff", supersample: 1)
+    assert pixel_at(img, 2, 2) == (128i64, 0i64, 127i64, 255i64)
+}
+
+test "quadratic and cubic curves fill inside their convex hull" {
+    let quad = canvas_path(
+        [
+            path_move(0.1, 0.5),
+            path_quad(0.5, 0.1, 0.9, 0.5),
+            path_close(),
+        ],
+        fill: "#ffffff",
+    )
+    let quad_img = rasterize_paths([quad], 32, 32, supersample: 2)
+    assert pixel_at(quad_img, 16, 13) == (255i64, 255i64, 255i64, 255i64)
+    assert pixel_at(quad_img, 16, 19) == (0i64, 0i64, 0i64, 255i64)
+    assert pixel_at(quad_img, 16, 3) == (0i64, 0i64, 0i64, 255i64)
+    let cubic = canvas_path(
+        [
+            path_move(0.1, 0.5),
+            path_cubic(0.25, 0.1, 0.75, 0.1, 0.9, 0.5),
+            path_close(),
+        ],
+        fill: "#ffffff",
+    )
+    let cubic_img = rasterize_paths([cubic], 32, 32, supersample: 2)
+    assert pixel_at(cubic_img, 16, 13) == (255i64, 255i64, 255i64, 255i64)
+    assert pixel_at(cubic_img, 16, 19) == (0i64, 0i64, 0i64, 255i64)
+    assert pixel_at(cubic_img, 16, 3) == (0i64, 0i64, 0i64, 255i64)
+}
+
+priv fn stroke_img(cmds: Vec<Json>, width: f64) -> RasterImage {
+    let path = canvas_path(cmds.clone(), stroke: "#ffffff", width: width)
+    rasterize_paths([path], 64, 64, supersample: 1)
+}
+
+test "horizontal, vertical and diagonal strokes have consistent width" {
+    let h2 = stroke_img([path_move(0.1, 0.5), path_line(0.9, 0.5)], 2.0)
+    assert pixel_at(h2, 32, 31) == (255i64, 255i64, 255i64, 255i64)
+    assert pixel_at(h2, 32, 32) == (255i64, 255i64, 255i64, 255i64)
+    assert pixel_at(h2, 32, 30) == (0i64, 0i64, 0i64, 255i64)
+    assert pixel_at(h2, 32, 33) == (0i64, 0i64, 0i64, 255i64)
+    let h6 = stroke_img([path_move(0.1, 0.5), path_line(0.9, 0.5)], 6.0)
+    assert pixel_at(h6, 32, 29) == (255i64, 255i64, 255i64, 255i64)
+    assert pixel_at(h6, 32, 34) == (255i64, 255i64, 255i64, 255i64)
+    assert pixel_at(h6, 32, 28) == (0i64, 0i64, 0i64, 255i64)
+    assert pixel_at(h6, 32, 35) == (0i64, 0i64, 0i64, 255i64)
+    let v2 = stroke_img([path_move(0.5, 0.1), path_line(0.5, 0.9)], 2.0)
+    assert pixel_at(v2, 31, 32) == (255i64, 255i64, 255i64, 255i64)
+    assert pixel_at(v2, 32, 32) == (255i64, 255i64, 255i64, 255i64)
+    assert pixel_at(v2, 30, 32) == (0i64, 0i64, 0i64, 255i64)
+    assert pixel_at(v2, 33, 32) == (0i64, 0i64, 0i64, 255i64)
+    let d2 = stroke_img([path_move(0.1, 0.1), path_line(0.9, 0.9)], 2.0)
+    assert pixel_at(d2, 32, 32) == (255i64, 255i64, 255i64, 255i64)
+    assert pixel_at(d2, 16, 16) == (255i64, 255i64, 255i64, 255i64)
+    assert pixel_at(d2, 32, 40) == (0i64, 0i64, 0i64, 255i64)
+    let d6 = stroke_img([path_move(0.1, 0.1), path_line(0.9, 0.9)], 6.0)
+    assert pixel_at(d6, 32, 35) == (255i64, 255i64, 255i64, 255i64)
+    assert pixel_at(d6, 32, 40) == (0i64, 0i64, 0i64, 255i64)
+}
+
+test "dashed strokes alternate painted and unpainted spans" {
+    let path = canvas_path(
+        [path_move(0.0, 0.5), path_line(1.0, 0.5)],
+        stroke: "#ffffff",
+        width: 2.0,
+        dash: [6.0, 6.0],
+    )
+    let img = rasterize_paths([path], 128, 8, supersample: 1)
+    for x in [3i64, 15i64, 27i64, 39i64, 51i64] {
+        assert pixel_at(img, x, 4) == (255i64, 255i64, 255i64, 255i64)
+    }
+    for x in [9i64, 21i64, 33i64, 45i64, 57i64] {
+        assert pixel_at(img, x, 4) == (0i64, 0i64, 0i64, 255i64)
+    }
+    let runs = 0i64
+    let painted = false
+    for x in 0i64..128i64 {
+        let p = pixel_at(img, x, 4)
+        let is_painted = p == (255i64, 255i64, 255i64, 255i64)
+        if is_painted && !painted {
+            runs += 1i64
+        }
+        painted = is_painted
+    }
+    assert runs >= 8i64
+}
+
+test "stroke_scale scales stroke width and dashes together" {
+    let path = canvas_path(
+        [path_move(0.0, 0.5), path_line(1.0, 0.5)],
+        stroke: "#ffffff",
+        width: 2.0,
+        dash: [6.0, 6.0],
+    )
+    let img = rasterize_paths([path], 128, 16, supersample: 1, stroke_scale: 2.0)
+    assert pixel_at(img, 6, 6) == (255i64, 255i64, 255i64, 255i64)
+    assert pixel_at(img, 6, 9) == (255i64, 255i64, 255i64, 255i64)
+    assert pixel_at(img, 6, 5) == (0i64, 0i64, 0i64, 255i64)
+    assert pixel_at(img, 6, 10) == (0i64, 0i64, 0i64, 255i64)
+    assert pixel_at(img, 6, 8) == (255i64, 255i64, 255i64, 255i64)
+    assert pixel_at(img, 18, 8) == (0i64, 0i64, 0i64, 255i64)
+    assert pixel_at(img, 24, 8) == (255i64, 255i64, 255i64, 255i64)
+}
+
+test "semi-transparent polyline has uniform alpha at shared vertices" {
+    let path = canvas_path(
+        [
+            path_move(0.1, 0.5),
+            path_line(0.5, 0.5),
+            path_line(0.9, 0.5),
+        ],
+        stroke: "#ff000080",
+        width: 6.0,
+    )
+    let img = rasterize_paths([path], 32, 32, bg: "#0000ff", supersample: 1)
+    let a = pixel_at(img, 8, 16)
+    let b = pixel_at(img, 16, 16)
+    let c = pixel_at(img, 24, 16)
+    assert a == b
+    assert b == c
+    assert a != (0i64, 0i64, 255i64, 255i64)
+}
+
+test "supersampling adds anti-aliased edge pixels" {
+    let path = canvas_path(
+        [
+            path_move(0.1, 0.1),
+            path_line(0.9, 0.2),
+            path_line(0.2, 0.9),
+            path_close(),
+        ],
+        fill: "#ffffff",
+    )
+    let crisp = rasterize_paths([path.clone()], 32, 32, supersample: 1)
+    for y in 0i64..32i64 {
+        for x in 0i64..32i64 {
+            let r = pixel_at(crisp, x, y).0
+            assert r == 0i64 || r == 255i64
+        }
+    }
+    let smooth = rasterize_paths([path], 32, 32, supersample: 2)
+    let intermediate = false
+    for y in 0i64..32i64 {
+        for x in 0i64..32i64 {
+            let r = pixel_at(smooth, x, y).0
+            if r > 0i64 && r < 255i64 {
+                intermediate = true
+            }
+        }
+    }
+    assert intermediate
+}

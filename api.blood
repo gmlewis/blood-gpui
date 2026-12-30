@@ -1,0 +1,1088 @@
+/// Native GPUI application API: windows, menus, dialogs, prompts, keys,
+/// timers, focus, scrolling, clipboard and displays.
+namespace gpui
+
+/// One runner state stored in a thread-local hot box for the duration of an app.
+priv struct Runner<S, Msg> {
+    state: S
+    handlers: Map<str, Map<str, Msg>>
+}
+
+/// Window options for `run_with_options`.
+///
+/// All builder methods are chainable and return the options value.
+pub struct RunOptions {
+    pub title: str = "Blood GPUI"
+    pub width: i64 = 1100
+    pub height: i64 = 760
+    pub x: i64 = 0
+    pub y: i64 = 0
+    pub has_position: bool = false
+    pub titlebar: Titlebar = .Normal
+    pub focus: bool = true
+    pub show: bool = true
+    pub movable: bool = true
+    pub resizable: bool = true
+    pub minimizable: bool = true
+    pub min_width: i64 = 0
+    pub min_height: i64 = 0
+    pub background: WindowBackground = .Opaque
+    pub app_id: str = ""
+    pub decorations: WindowDecorations = .Server
+    pub kind: WindowKind = .Normal
+    pub tag: str = ""
+    pub display_id: Option<i64> = .None
+    pub traffic_light: Option<(f64, f64)> = .None
+    pub tabbing_identifier: Option<str> = .None
+    pub app_owns_titlebar_drag: bool = false
+    pub use_display_p3: bool = false
+    pub inactive_frame_interval: Option<i64> = .None
+    pub low_power_frame_interval: Option<i64> = .None
+    pub thermal_frame_interval: Option<i64> = .None
+}
+
+/// Sensible defaults: a 1100×760 resizable window with a normal titlebar.
+pub fn RunOptions.new() -> RunOptions { RunOptions {} }
+
+/// Sets the window title.
+pub fn RunOptions.title(move o: RunOptions, move value: str) -> RunOptions {
+    let out = o
+    out.title = move value
+    out
+}
+
+/// Sets the initial window size.
+pub fn RunOptions.size(move o: RunOptions, width: i64, height: i64) -> RunOptions {
+    let out = o
+    out.width = width
+    out.height = height
+    out
+}
+
+/// Places the window's top-left corner at `(x, y)` instead of centering it.
+pub fn RunOptions.position(move o: RunOptions, x: i64, y: i64) -> RunOptions {
+    let out = o
+    out.x = x
+    out.y = y
+    out.has_position = true
+    out
+}
+
+/// `Normal`, `Transparent` or `Hidden`.
+pub fn RunOptions.titlebar(move o: RunOptions, style: Titlebar) -> RunOptions {
+    let out = o
+    out.titlebar = style
+    out
+}
+
+/// Whether the window takes focus when shown.
+pub fn RunOptions.focus(move o: RunOptions, value: bool) -> RunOptions {
+    let out = o
+    out.focus = value
+    out
+}
+
+/// Whether the window is shown on open.
+pub fn RunOptions.show(move o: RunOptions, value: bool) -> RunOptions {
+    let out = o
+    out.show = value
+    out
+}
+
+/// Whether the window can be moved.
+pub fn RunOptions.movable(move o: RunOptions, value: bool) -> RunOptions {
+    let out = o
+    out.movable = value
+    out
+}
+
+/// Whether the window can be resized.
+pub fn RunOptions.resizable(move o: RunOptions, value: bool) -> RunOptions {
+    let out = o
+    out.resizable = value
+    out
+}
+
+/// Whether the window can be minimized.
+pub fn RunOptions.minimizable(move o: RunOptions, value: bool) -> RunOptions {
+    let out = o
+    out.minimizable = value
+    out
+}
+
+/// Minimum window size.
+pub fn RunOptions.min_size(move o: RunOptions, width: i64, height: i64) -> RunOptions {
+    let out = o
+    out.min_width = width
+    out.min_height = height
+    out
+}
+
+/// `Opaque`, `Transparent`, `Blurred`, or `Mica`/`MicaAlt` (Windows only).
+pub fn RunOptions.background(move o: RunOptions, style: WindowBackground) -> RunOptions {
+    let out = o
+    out.background = style
+    out
+}
+
+/// Application id (Wayland/X11).
+pub fn RunOptions.app_id(move o: RunOptions, move value: str) -> RunOptions {
+    let out = o
+    out.app_id = move value
+    out
+}
+
+/// `Server` (platform-drawn) or `Client` (framework-drawn) decorations.
+pub fn RunOptions.decorations(move o: RunOptions, style: WindowDecorations) -> RunOptions {
+    let out = o
+    out.decorations = style
+    out
+}
+
+/// `Normal`, `Popup`, `Floating` or `Dialog`.
+pub fn RunOptions.kind(move o: RunOptions, value: WindowKind) -> RunOptions {
+    let out = o
+    out.kind = value
+    out
+}
+
+/// Opens the window on a specific display.
+pub fn RunOptions.display_id(move o: RunOptions, id: i64) -> RunOptions {
+    let out = o
+    out.display_id = .Some(id)
+    out
+}
+
+/// Positions the macOS traffic-light buttons when the titlebar is hidden.
+pub fn RunOptions.traffic_light_position(move o: RunOptions, x: f64, y: f64) -> RunOptions {
+    let out = o
+    out.traffic_light = .Some((x, y))
+    out
+}
+
+/// Groups windows with the same identifier into a native macOS tab group.
+pub fn RunOptions.tabbing_identifier(move o: RunOptions, move identifier: str) -> RunOptions {
+    let out = o
+    out.tabbing_identifier = .Some(move identifier)
+    out
+}
+
+/// Set to `true` when your custom titlebar handles its own dragging (macOS).
+pub fn RunOptions.app_owns_titlebar_drag(move o: RunOptions, value: bool) -> RunOptions {
+    let out = o
+    out.app_owns_titlebar_drag = value
+    out
+}
+
+/// Renders the window with the Display P3 color space on macOS.
+pub fn RunOptions.use_display_p3(move o: RunOptions, value: bool) -> RunOptions {
+    let out = o
+    out.use_display_p3 = value
+    out
+}
+
+/// Minimum wall-clock interval between frames while the window is inactive.
+pub fn RunOptions.inactive_frame_interval(move o: RunOptions, ms: i64) -> RunOptions {
+    let out = o
+    out.inactive_frame_interval = .Some(ms)
+    out
+}
+
+/// Minimum frame interval while the system is in low-power mode.
+pub fn RunOptions.low_power_frame_interval(move o: RunOptions, ms: i64) -> RunOptions {
+    let out = o
+    out.low_power_frame_interval = .Some(ms)
+    out
+}
+
+/// Minimum frame interval under thermal pressure.
+pub fn RunOptions.thermal_frame_interval(move o: RunOptions, ms: i64) -> RunOptions {
+    let out = o
+    out.thermal_frame_interval = .Some(ms)
+    out
+}
+
+/// A stable app-level name for this window (`window_tag()` returns it).
+pub fn RunOptions.tag(move o: RunOptions, move value: str) -> RunOptions {
+    let out = o
+    out.tag = move value
+    out
+}
+
+/// Serializes these options for the shim.
+pub fn RunOptions.to_json(o: RunOptions) -> Json {
+    let fields: Vec<(str, Json)> = [
+        ("title", Json.string(o.title)),
+        ("width", Json.number(o.width.to_f64())),
+        ("height", Json.number(o.height.to_f64())),
+        ("titlebar", Json.string(o.titlebar.as_str())),
+        ("focus", Json.boolean(o.focus)),
+        ("show", Json.boolean(o.show)),
+        ("movable", Json.boolean(o.movable)),
+        ("resizable", Json.boolean(o.resizable)),
+        ("minimizable", Json.boolean(o.minimizable)),
+        ("minWidth", Json.number(o.min_width.to_f64())),
+        ("minHeight", Json.number(o.min_height.to_f64())),
+        ("background", Json.string(o.background.as_str())),
+        ("appId", Json.string(o.app_id)),
+        ("decorations", Json.string(o.decorations.as_str())),
+        ("kind", Json.string(o.kind.as_str())),
+        ("tag", Json.string(o.tag)),
+        ("appOwnsTitlebarDrag", Json.boolean(o.app_owns_titlebar_drag)),
+        ("useDisplayP3", Json.boolean(o.use_display_p3)),
+    ]
+    if o.has_position {
+        fields.push(("x", Json.number(o.x.to_f64())))
+        fields.push(("y", Json.number(o.y.to_f64())))
+    }
+    match o.display_id {
+        .Some(id) => fields.push(("displayId", Json.number(id.to_f64())))
+        .None => ()
+    }
+    match o.traffic_light {
+        .Some(pair) => {
+            let (x, y) = pair
+            fields.push(("trafficLightX", Json.number(x)))
+            fields.push(("trafficLightY", Json.number(y)))
+        }
+        .None => ()
+    }
+    match o.tabbing_identifier {
+        .Some(identifier) => fields.push(("tabbingIdentifier", Json.string(identifier)))
+        .None => ()
+    }
+    push_frame_interval(mut fields, "inactiveFrameInterval", o.inactive_frame_interval)
+    push_frame_interval(mut fields, "lowPowerFrameInterval", o.low_power_frame_interval)
+    push_frame_interval(mut fields, "thermalFrameInterval", o.thermal_frame_interval)
+    Json.Obj(move fields)
+}
+
+priv fn push_frame_interval(
+    mut fields: Vec<(str, Json)>,
+    key: str,
+    value: Option<i64>,
+) {
+    match value {
+        .Some(0i64) => fields.push((key.clone(), Json.Null))
+        .Some(ms) => fields.push((key.clone(), Json.number(ms.to_f64())))
+        .None => ()
+    }
+}
+
+/// Defaults for the convenience `run` entry point.
+pub struct RunConfig {
+    pub title: str = "Blood GPUI"
+    pub width: i64 = 1100
+    pub height: i64 = 760
+}
+
+/// Runs a native GPUI window with default options.
+pub fn run<S: std.Storable, Msg: std.Clone + std.Storable>(
+    move state: S,
+    view: |S, Ui<S, Msg>| -> Node<S, Msg> from { view },
+    update: |mut S, Event, Option<Msg>| -> () from { update },
+    cfg: RunConfig = .{},
+) needs { Shim } {
+    run_with_options(
+        move state,
+        view,
+        update,
+        RunOptions.new().title(cfg.title.clone()).size(cfg.width, cfg.height),
+    )
+}
+
+priv fn find_rows<S, Msg: std.Clone>(
+    n: Node<S, Msg>,
+    key: str,
+) -> Option<fn(S, i64) -> Node<S, Msg>> {
+    if n.tag == "list" && !n.rows.is_empty() {
+        let key_matches = match n.data.field("key") {
+            .Some(v) => v.as_str() == key,
+            .None => false
+        }
+        if key_matches {
+            return .Some(n.rows[0])
+        }
+    }
+    for child in n.children {
+        match find_rows(child, key) {
+            .Some(builder) => return .Some(builder)
+            .None => ()
+        }
+    }
+    .None
+}
+
+/// Runs a native GPUI window with explicit options.
+///
+/// `view` is called once per frame with a read borrow of `state` and returns
+/// the element tree. `update` receives every input event together with the
+/// message of the node handler that matched it (`.Some(msg)`), or `.None` for
+/// window-level and unmatched events.
+pub fn run_with_options<S: std.Storable, Msg: std.Clone + std.Storable>(
+    move state: S,
+    view: |S, Ui<S, Msg>| -> Node<S, Msg> from { view },
+    update: |mut S, Event, Option<Msg>| -> () from { update },
+    options: RunOptions,
+) needs { Shim } {
+    let ctx = std.hot.box_new<Runner<S, Msg>>(Runner<S, Msg> {
+        state: move state
+        handlers: Map.new<str, Map<str, Msg>>()
+    })
+    defer std.hot.box_drop<Runner<S, Msg>>(ctx)
+    let options_json = options.to_json().stringify()
+    let _ = Shim.gpui_run_with_options(
+        options_json,
+        { (kind: i64, _a: i64, b: i64, c: i64, arg: [u8], mut out: [u8]) -> u64 =>
+            if kind == 0i64 {
+                let json = std.hot.with_box_mut<Runner<S, Msg>, str>(ctx, |mut rt: Runner<S, Msg>| -> str {
+                    let wid = "${window_id()}"
+                    rt.handlers.remove(wid.clone())
+                    rt.handlers.insert(wid.clone(), Map.new<str, Msg>())
+                    let node = view(rt.state, Ui<S, Msg> {})
+                    let inner = rt.handlers.remove(wid.clone()) ?? Map.new<str, Msg>()
+                    let json = node.to_json(mut inner, "0").stringify()
+                    rt.handlers.insert(wid, inner)
+                    json
+                })
+                copy_out(json, mut out)
+            } else if kind == 1i64 {
+                std.hot.with_box_mut<Runner<S, Msg>, ()>(ctx, |mut rt: Runner<S, Msg>| -> () {
+                    let event = Event.from_json(std.text.from_utf8_lossy(arg))
+                    let wid = "${event.window_id}"
+                    let key = "${event.id}|${event.type_}"
+                    let msg: Option<Msg> = match rt.handlers.get_cloned(wid) {
+                        .Some(map) => map.get_cloned(key),
+                        .None => Option<Msg>.None
+                    }
+                    update(mut rt.state, event, msg)
+                })
+                0u64
+            } else {
+                let key = std.text.from_utf8_lossy(arg)
+                let json = std.hot.with_box_mut<Runner<S, Msg>, str>(ctx, |mut rt: Runner<S, Msg>| -> str {
+                    let root = view(rt.state, Ui<S, Msg> {})
+                    match find_rows(root, key) {
+                        .Some(builder) => {
+                            let wid = "${window_id()}"
+                            let inner = rt.handlers.remove(wid.clone()) ?? Map.new<str, Msg>()
+                            let items: Vec<Json> = []
+                            let i = b
+                            while i < c {
+                                let row_node = builder(rt.state, i)
+                                let row_path = "$key@$i"
+                                items.push(row_node.to_json(mut inner, row_path))
+                                i += 1i64
+                            }
+                            rt.handlers.insert(wid, inner)
+                            Json.array(move items).stringify()
+                        }
+                        .None => "[]"
+                    }
+                })
+                copy_out(json, mut out)
+            }
+        },
+    )
+}
+
+/// Sets the window title.
+pub fn set_title(title: str) needs { Shim } {
+    Shim.gpui_set_title(title)
+}
+
+/// Minimizes the window.
+pub fn minimize() needs { Shim } { Shim.gpui_minimize() }
+
+/// Brings the current window to the front and gives it keyboard focus.
+pub fn activate_window() needs { Shim } { Shim.gpui_activate() }
+
+/// Zooms the current window (the macOS green-button behavior).
+pub fn zoom_window() needs { Shim } { Shim.gpui_zoom_window() }
+
+/// Refuses OS-initiated close requests while `veto` is true; a `closeRequest`
+/// event is dispatched instead.
+pub fn set_close_veto(veto: bool) needs { Shim } {
+    Shim.gpui_set_close_veto(flag(veto))
+}
+
+/// Begins a platform window-move drag. Call from a mouse-down handler on a
+/// custom titlebar (with `app_owns_titlebar_drag(true)` on macOS).
+pub fn start_window_move() needs { Shim } { Shim.gpui_start_window_move() }
+
+/// Begins a platform window-resize drag from the given edge.
+pub fn start_window_resize(edge: ResizeEdge) needs { Shim } {
+    Shim.gpui_start_window_resize(edge.as_i32())
+}
+
+/// Marks the window's document as edited (macOS close-button dot).
+pub fn set_window_edited(edited: bool) needs { Shim } {
+    Shim.gpui_set_window_edited(flag(edited))
+}
+
+/// Toggles fullscreen.
+pub fn toggle_fullscreen() needs { Shim } { Shim.gpui_toggle_fullscreen() }
+
+/// Closes the window.
+pub fn close_window() needs { Shim } { Shim.gpui_close_window() }
+
+/// Closes a specific window by id.
+pub fn close_window_id(id: i64) needs { Shim } { Shim.gpui_close_window_id(id) }
+
+/// Opens another window from the same app.
+pub fn open_window(options: RunOptions) needs { Shim } {
+    Shim.gpui_open_window(options.to_json().stringify())
+}
+
+/// The current window's id (0 outside a window callback).
+pub fn window_id() -> i64 needs { Shim } { Shim.gpui_window_id() }
+
+/// The current window's app-level tag, or `""`.
+pub fn window_tag() -> str needs { Shim } {
+    with_out(|mut out: [u8]| -> u64 { Shim.gpui_window_tag(mut out) })
+}
+
+/// Everything the platform reports about the current window.
+pub struct WindowInfo {
+    pub id: i64
+    pub tag: str
+    pub x: f64
+    pub y: f64
+    pub width: f64
+    pub height: f64
+    pub scale: f64
+    pub active: bool
+    pub fullscreen: bool
+    pub minimized: bool
+    pub maximized: bool
+    pub title: str
+}
+
+priv fn empty_window_info() -> WindowInfo {
+    WindowInfo {
+        id: 0i64
+        tag: ""
+        x: 0.0
+        y: 0.0
+        width: 0.0
+        height: 0.0
+        scale: 1.0
+        active: false
+        fullscreen: false
+        minimized: false
+        maximized: false
+        title: ""
+    }
+}
+
+/// Reads the current window's live state. Values are refreshed every frame.
+pub fn window_info() -> WindowInfo needs { Shim } {
+    let text = with_out(|mut out: [u8]| -> u64 { Shim.gpui_window_state(mut out) })
+    let json = Json.parse(text) ?? return empty_window_info()
+    WindowInfo {
+        id: int_field(json, "id")
+        tag: string_field(json, "tag")
+        x: double_field(json, "x")
+        y: double_field(json, "y")
+        width: double_field(json, "width")
+        height: double_field(json, "height")
+        scale: double_field(json, "scale")
+        active: bool_field(json, "active")
+        fullscreen: bool_field(json, "fullscreen")
+        minimized: bool_field(json, "minimized")
+        maximized: bool_field(json, "maximized")
+        title: string_field(json, "title")
+    }
+}
+
+/// The current window's bounds as `(x, y, width, height)`.
+pub fn window_bounds() -> (f64, f64, f64, f64) needs { Shim } {
+    let info = window_info()
+    (info.x, info.y, info.width, info.height)
+}
+
+/// The current window's backing scale factor.
+pub fn scale_factor() -> f64 needs { Shim } { window_info().scale }
+
+/// True while the current window is the active one.
+pub fn is_active() -> bool needs { Shim } { window_info().active }
+
+/// True while the current window is fullscreen.
+pub fn is_fullscreen() -> bool needs { Shim } { window_info().fullscreen }
+
+/// True while the current window is minimized.
+pub fn is_minimized() -> bool needs { Shim } { window_info().minimized }
+
+/// True while the current window is maximized.
+pub fn is_maximized() -> bool needs { Shim } { window_info().maximized }
+
+/// The current window's title as the shim tracks it.
+pub fn window_title() -> str needs { Shim } { window_info().title }
+
+/// Resizes the current window.
+pub fn resize_window(width: i64, height: i64) needs { Shim } {
+    Shim.gpui_resize(width.to_f64(), height.to_f64())
+}
+
+/// Sets the current window's size (`x`/`y` are accepted but not applied).
+pub fn set_bounds(x: f64, y: f64, width: f64, height: f64) needs { Shim } {
+    Shim.gpui_set_bounds(x, y, width, height)
+}
+
+/// Enters or leaves fullscreen.
+pub fn set_fullscreen(value: bool) needs { Shim } {
+    Shim.gpui_set_fullscreen(flag(value))
+}
+
+/// Minimizes (`true`) or reactivates (`false`) the current window.
+pub fn set_minimized(value: bool) needs { Shim } {
+    Shim.gpui_set_minimized(flag(value))
+}
+
+/// Maximizes (`true`) or restores (`false`) the current window.
+pub fn set_maximized(value: bool) needs { Shim } {
+    Shim.gpui_set_maximized(flag(value))
+}
+
+/// ABI revision of the Rust shim this package was built against.
+pub fn abi_version() -> i32 needs { Shim } { Shim.gpui_abi_version() }
+
+/// The version of the Rust `gpui` crate the shim is built against.
+pub fn gpui_version() -> str needs { Shim } {
+    with_out(|mut out: [u8]| -> u64 { Shim.gpui_gpui_version(mut out) })
+}
+
+/// Quits the application.
+pub fn quit() needs { Shim } { Shim.gpui_quit() }
+
+/// Schedules a `timer` event with `timerKind` `"after"` after `ms` ms.
+pub fn after(ms: u64, timer_id: i64) needs { Shim } {
+    Shim.gpui_after(ms, timer_id)
+}
+
+/// Starts a repeating timer firing `timerKind` `"tick"`.
+pub fn tick(id: i64, ms: i64) needs { Shim } {
+    Shim.gpui_tick(id, ms.to_f64())
+}
+
+/// Stops a repeating timer.
+pub fn tick_stop(id: i64) needs { Shim } { Shim.gpui_tick_stop(id) }
+
+/// Runs a one-shot delay firing `timerKind` `"delay"`.
+pub fn delay(id: i64, ms: i64) needs { Shim } {
+    Shim.gpui_delay(id, ms.to_f64())
+}
+
+/// Cancels a pending delay.
+pub fn delay_cancel(id: i64) needs { Shim } { Shim.gpui_delay_cancel(id) }
+
+/// Starts a named animation clock over `ms` milliseconds.
+pub fn animation(id: i64, ms: i64, easing: Easing) needs { Shim } {
+    Shim.gpui_animation(id, ms.to_f64(), easing.as_str())
+}
+
+/// Pauses an animation clock.
+pub fn animation_pause(id: i64) needs { Shim } { Shim.gpui_animation_pause(id) }
+
+/// Resumes a paused animation clock.
+pub fn animation_resume(id: i64) needs { Shim } { Shim.gpui_animation_resume(id) }
+
+/// Stops an animation clock.
+pub fn animation_stop(id: i64) needs { Shim } { Shim.gpui_animation_stop(id) }
+
+/// The eased phase (0..1) of an animation clock.
+pub fn animation_phase(id: i64) -> f64 needs { Shim } {
+    Shim.gpui_animation_phase(id)
+}
+
+/// The state of an animation clock: eased phase, raw phase and lifecycle.
+pub fn animation_state(id: i64) -> AnimationState needs { Shim } {
+    let text = with_out(|mut out: [u8]| -> u64 { Shim.gpui_animation_state(id, mut out) })
+    let json = Json.parse(text) ?? return AnimationState {
+        phase: 0.0
+        raw: 0.0
+        state: .Idle
+        running: false
+    }
+    AnimationState.from_json(json)
+}
+
+/// Evaluates a named easing at `t` without a clock.
+pub fn easing_at(easing: Easing, t: f64) -> f64 needs { Shim } {
+    Shim.gpui_easing_at(easing.as_str(), t)
+}
+
+/// The last clipboard text the shim read.
+pub fn read_clipboard() -> str needs { Shim } {
+    with_out(|mut out: [u8]| -> u64 { Shim.gpui_read_clipboard(mut out) })
+}
+
+/// Reads the system clipboard in the background and dispatches a `clipboard` event.
+pub fn request_clipboard() needs { Shim } { Shim.gpui_request_clipboard() }
+
+/// Writes text to the system clipboard.
+pub fn write_clipboard(text: str) needs { Shim } { Shim.gpui_write_clipboard(text) }
+
+/// One display reported by the platform.
+@derive(Copy)
+pub struct Display {
+    pub id: i64
+    pub x: f64
+    pub y: f64
+    pub width: f64
+    pub height: f64
+}
+
+priv fn parse_display(json: Json) -> Display {
+    Display {
+        id: int_field(json, "id")
+        x: double_field(json, "x")
+        y: double_field(json, "y")
+        width: double_field(json, "w")
+        height: double_field(json, "h")
+    }
+}
+
+/// Every display the platform reports.
+pub fn displays() -> Vec<Display> needs { Shim } {
+    let result: Vec<Display> = []
+    let text = with_out(|mut out: [u8]| -> u64 { Shim.gpui_displays(mut out) })
+    match Json.parse(text) {
+        .Some(.Arr(items)) => {
+            for item in items {
+                if item is .Obj(_) {
+                    result.push(parse_display(item))
+                }
+            }
+        }
+        _ => ()
+    }
+    result
+}
+
+/// The primary display, if the platform reports one.
+pub fn primary_display() -> Option<Display> needs { Shim } {
+    let text = with_out(|mut out: [u8]| -> u64 { Shim.gpui_primary_display(mut out) })
+    match Json.parse(text) {
+        .Some(json) => if json is .Obj(_) { .Some(parse_display(json)) } else { .None }
+        .None => .None
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Menus
+// ---------------------------------------------------------------------------
+
+/// An actionable menu item.
+pub struct MenuItem {
+    pub label: str
+    pub id: i64
+    pub keys: str
+    pub checked: bool
+    pub disabled: bool
+}
+
+/// One entry in a menu bar menu.
+pub enum MenuEntry {
+    /// An action item; `id` arrives as `menuId` in a `menu` event.
+    MenuAction(MenuItem)
+    MenuSeparator
+    MenuSubmenu(Menu)
+    /// A submenu bound to the macOS Services menu with the given label.
+    MenuServices(str)
+}
+
+/// A menu bar menu.
+pub struct Menu {
+    pub name: str
+    pub entries: Vec<MenuEntry>
+}
+
+/// A menu bar menu.
+pub fn menu(move name: str, move entries: Vec<MenuEntry>) -> Menu {
+    Menu { name: move name, entries: move entries }
+}
+
+/// Options for `menu_action` and `menu_action_with_key`.
+@derive(Copy)
+pub struct MenuActionOptions {
+    pub checked: bool = false
+    pub disabled: bool = false
+}
+
+/// An action item; `id` arrives in the `menuId` field of a `menu` event.
+pub fn menu_action(move label: str, id: i64, opts: MenuActionOptions = .{}) -> MenuEntry {
+    MenuEntry.MenuAction(MenuItem {
+        label: move label
+        id: id
+        keys: ""
+        checked: opts.checked
+        disabled: opts.disabled
+    })
+}
+
+/// An action item with a menu accelerator such as `"cmd-s"`.
+pub fn menu_action_with_key(
+    move label: str,
+    id: i64,
+    move keys: str,
+    opts: MenuActionOptions = .{},
+) -> MenuEntry {
+    MenuEntry.MenuAction(MenuItem {
+        label: move label
+        id: id
+        keys: move keys
+        checked: opts.checked
+        disabled: opts.disabled
+    })
+}
+
+/// A separator line in a menu.
+pub fn menu_separator() -> MenuEntry { MenuEntry.MenuSeparator }
+
+/// A nested submenu.
+pub fn menu_submenu(move menu: Menu) -> MenuEntry { MenuEntry.MenuSubmenu(move menu) }
+
+/// The system "Services" submenu (macOS only).
+pub fn menu_services(label: str = "Services") -> MenuEntry {
+    MenuEntry.MenuServices(label.clone())
+}
+
+/// Serializes a menu for the shim.
+pub fn Menu.to_json(m: Menu) -> Json {
+    let items: Vec<Json> = []
+    for entry in m.entries {
+        match entry {
+            .MenuAction(item) => {
+                let fields: Vec<(str, Json)> = [
+                    ("type", Json.string("action")),
+                    ("label", Json.string(item.label)),
+                    ("id", Json.number(item.id.to_f64())),
+                ]
+                if item.keys != "" {
+                    fields.push(("keys", Json.string(item.keys)))
+                }
+                if item.checked {
+                    fields.push(("checked", Json.boolean(true)))
+                }
+                if item.disabled {
+                    fields.push(("disabled", Json.boolean(true)))
+                }
+                items.push(Json.Obj(move fields))
+            }
+            .MenuSeparator => {
+                items.push(Json.object([("type", Json.string("separator"))]))
+            }
+            .MenuSubmenu(sub) => {
+                items.push(Json.object([
+                    ("type", Json.string("submenu")),
+                    ("menu", sub.to_json()),
+                ]))
+            }
+            .MenuServices(label) => {
+                items.push(Json.object([
+                    ("type", Json.string("services")),
+                    ("label", Json.string(label)),
+                ]))
+            }
+        }
+    }
+    Json.object([
+        ("name", Json.string(m.name)),
+        ("items", Json.array(move items)),
+    ])
+}
+
+/// Installs the application's menu bar.
+pub fn set_menus(menus: Vec<Menu>) needs { Shim } {
+    let items: Vec<Json> = []
+    for m in menus {
+        items.push(m.to_json())
+    }
+    Shim.gpui_set_menus(Json.object([("menus", Json.array(move items))]).stringify())
+}
+
+/// Installs app-wide shortcuts (`"cmd-s=save; cmd-o=open"`).
+pub fn bind_keys(spec: str) needs { Shim } { Shim.gpui_bind_keys(spec) }
+
+/// Installs shortcuts scoped to elements whose `keyContext` matches `context`.
+pub fn bind_keys_scoped(context: str, spec: str) needs { Shim } {
+    Shim.gpui_bind_keys_scoped(spec, context)
+}
+
+// ---------------------------------------------------------------------------
+// Prompts
+// ---------------------------------------------------------------------------
+
+/// Shows a native dialog; the answer arrives in a `prompt` event.
+pub fn prompt(
+    level: PromptLevel,
+    message: str,
+    detail: str,
+    buttons: Vec<str>,
+    prompt_id: i64,
+) needs { Shim } {
+    let labels: Vec<Json> = []
+    for label in buttons {
+        labels.push(Json.string(label))
+    }
+    let detail_json = if detail == "" { Json.Null } else { Json.string(detail) }
+    Shim.gpui_prompt(Json.object([
+        ("level", Json.string(level.as_str())),
+        ("message", Json.string(message)),
+        ("detail", detail_json),
+        ("buttons", Json.array(move labels)),
+        ("promptId", Json.number(prompt_id.to_f64())),
+    ]).stringify())
+}
+
+// ---------------------------------------------------------------------------
+// Native path dialogs
+// ---------------------------------------------------------------------------
+
+/// Options for `open_paths`.
+pub struct OpenPathsOptions {
+    pub request_id: i64
+    pub files: bool = true
+    pub directories: bool = false
+    pub multiple: bool = false
+    pub prompt: str = ""
+}
+
+/// Shows the native open dialog.
+pub fn open_paths(opts: OpenPathsOptions) needs { Shim } {
+    Shim.gpui_prompt_for_paths(Json.object([
+        ("requestId", Json.number(opts.request_id.to_f64())),
+        ("files", Json.boolean(opts.files)),
+        ("directories", Json.boolean(opts.directories)),
+        ("multiple", Json.boolean(opts.multiple)),
+        ("prompt", Json.string(opts.prompt)),
+    ]).stringify())
+}
+
+/// Options for `new_path`.
+pub struct NewPathOptions {
+    pub request_id: i64
+    pub directory: str = ""
+    pub suggested_name: str = ""
+}
+
+/// Shows the native save dialog.
+pub fn new_path(opts: NewPathOptions) needs { Shim } {
+    Shim.gpui_prompt_for_new_path(Json.object([
+        ("requestId", Json.number(opts.request_id.to_f64())),
+        ("directory", Json.string(opts.directory)),
+        ("suggestedName", Json.string(opts.suggested_name)),
+    ]).stringify())
+}
+
+/// Undoes the last edit in the `editor` with this id.
+pub fn editor_undo(id: str) needs { Shim } { Shim.gpui_editor_undo(id) }
+
+/// Redoes the last undone edit in the `editor` with this id.
+pub fn editor_redo(id: str) needs { Shim } { Shim.gpui_editor_redo(id) }
+
+// ---------------------------------------------------------------------------
+// Focus
+// ---------------------------------------------------------------------------
+
+/// Moves keyboard focus to the focusable node with this id.
+pub fn focus(id: str) needs { Shim } { Shim.gpui_focus(id) }
+
+/// Moves focus to the next tab stop.
+pub fn focus_next() needs { Shim } { Shim.gpui_focus_next() }
+
+/// Moves focus to the previous tab stop.
+pub fn focus_previous() needs { Shim } { Shim.gpui_focus_previous() }
+
+/// Clears focus.
+pub fn blur() needs { Shim } { Shim.gpui_blur() }
+
+/// The id of the currently focused node, or `""`.
+pub fn focused_id() -> str needs { Shim } {
+    with_out(|mut out: [u8]| -> u64 { Shim.gpui_focused_id(mut out) })
+}
+
+// ---------------------------------------------------------------------------
+// Programmatic scrolling
+// ---------------------------------------------------------------------------
+
+/// Scrolls a scrollable node to an offset, clamped to the content.
+pub fn scroll_to(id: str, x: f64, y: f64) needs { Shim } {
+    Shim.gpui_scroll_to(id, x, y)
+}
+
+/// Scrolls a `list` so the given row index is at the top.
+pub fn scroll_to_index(id: str, index: i64) needs { Shim } {
+    Shim.gpui_scroll_index(id, index.to_i32())
+}
+
+/// The current scroll offset `(x, y)` of a scrollable div.
+pub fn scroll_offset(id: str) -> (f64, f64) needs { Shim } {
+    let text = with_out(|mut out: [u8]| -> u64 { Shim.gpui_scroll_offset(id, mut out) })
+    let json = Json.parse(text) ?? return (0.0, 0.0)
+    (number_or(json, "x"), number_or(json, "y"))
+}
+
+/// Measured geometry of a scrollable node.
+@derive(Copy)
+pub struct ScrollExtent {
+    pub offset_x: f64
+    pub offset_y: f64
+    pub content_width: f64
+    pub content_height: f64
+    pub view_width: f64
+    pub view_height: f64
+    pub max_x: f64
+    pub max_y: f64
+}
+
+/// Reads the measured scroll extent of a scrollable node.
+pub fn scroll_extent(id: str) -> ScrollExtent needs { Shim } {
+    let empty = ScrollExtent {
+        offset_x: 0.0
+        offset_y: 0.0
+        content_width: 0.0
+        content_height: 0.0
+        view_width: 0.0
+        view_height: 0.0
+        max_x: 0.0
+        max_y: 0.0
+    }
+    let text = with_out(|mut out: [u8]| -> u64 { Shim.gpui_scroll_extent(id, mut out) })
+    let json = Json.parse(text) ?? return empty
+    ScrollExtent {
+        offset_x: number_or(json, "x")
+        offset_y: number_or(json, "y")
+        content_width: number_or(json, "contentWidth")
+        content_height: number_or(json, "contentHeight")
+        view_width: number_or(json, "viewWidth")
+        view_height: number_or(json, "viewHeight")
+        max_x: number_or(json, "maxX")
+        max_y: number_or(json, "maxY")
+    }
+}
+
+/// The measured bounds of a node that called `capture_bounds`.
+@derive(Copy)
+pub struct NodeBounds {
+    pub x: f64
+    pub y: f64
+    pub width: f64
+    pub height: f64
+}
+
+/// The last measured bounds of a node marked with `capture_bounds`.
+pub fn node_bounds(id: str) -> NodeBounds needs { Shim } {
+    let empty = NodeBounds { x: 0.0, y: 0.0, width: 0.0, height: 0.0 }
+    let text = with_out(|mut out: [u8]| -> u64 { Shim.gpui_node_bounds(id, mut out) })
+    let json = Json.parse(text) ?? return empty
+    NodeBounds {
+        x: number_or(json, "x")
+        y: number_or(json, "y")
+        width: number_or(json, "w")
+        height: number_or(json, "h")
+    }
+}
+
+/// The top visible row index and offset of a `list`.
+pub fn list_offset(id: str) -> (i64, f64) needs { Shim } {
+    let text = with_out(|mut out: [u8]| -> u64 { Shim.gpui_list_offset(id, mut out) })
+    let json = Json.parse(text) ?? return (0i64, 0.0)
+    (int64_or(json, "index"), number_or(json, "y"))
+}
+
+priv fn number_or(json: Json, key: str) -> f64 {
+    match json.field(key) {
+        .Some(v) => v.as_f64()
+        .None => 0.0
+    }
+}
+
+priv fn int64_or(json: Json, key: str) -> i64 {
+    match json.field(key) {
+        .Some(v) => v.as_i64()
+        .None => 0i64
+    }
+}
+
+/// Geometry metadata for a captured GPUI window PNG.
+@derive(Copy)
+pub struct CaptureInfo {
+    /// Captured PNG width in pixels.
+    pub width: i64
+    /// Captured PNG height in pixels.
+    pub height: i64
+    /// Backing scale factor (e.g. 2.0 on Retina, 1.0 on non-Retina).
+    pub scale: f64
+    /// Logical X offset of GPUI's (0, 0) viewport inside the captured PNG.
+    pub content_origin_x: f64
+    /// Logical Y offset of GPUI's (0, 0) viewport inside the captured PNG.
+    pub content_origin_y: f64
+}
+
+/// Captures the active GPUI window to a PNG file at `path`.
+pub fn capture_window_png(path: str) -> Result<CaptureInfo, str> needs { Shim } {
+    let text = with_out(|mut out: [u8]| -> u64 { Shim.gpui_capture_window_png(path, mut out) })
+    let json = Json.parse(text) ?? return .Err("invalid capture_window_png response")
+    capture_info_from_json(json)
+}
+
+priv fn capture_info_from_json(json: Json) -> Result<CaptureInfo, str> {
+    match json.field("ok") {
+        .Some(.Bool(true)) => {
+            let width = match json.field("width") {
+                .Some(v) => match v {
+                    .Num(n) => n.to_i64(),
+                    _ => return .Err("capture_window_png response is missing width")
+                }
+                .None => return .Err("capture_window_png response is missing width")
+            }
+            let height = match json.field("height") {
+                .Some(v) => match v {
+                    .Num(n) => n.to_i64(),
+                    _ => return .Err("capture_window_png response is missing height")
+                }
+                .None => return .Err("capture_window_png response is missing height")
+            }
+            let scale = match json.field("scale") {
+                .Some(v) => match v {
+                    .Num(n) => n,
+                    _ => return .Err("capture_window_png response is missing scale")
+                }
+                .None => return .Err("capture_window_png response is missing scale")
+            }
+            let origin_x = match json.field("contentOriginX") {
+                .Some(v) => match v {
+                    .Num(n) => n,
+                    _ => return .Err("capture_window_png response is missing contentOriginX")
+                }
+                .None => return .Err("capture_window_png response is missing contentOriginX")
+            }
+            let origin_y = match json.field("contentOriginY") {
+                .Some(v) => match v {
+                    .Num(n) => n,
+                    _ => return .Err("capture_window_png response is missing contentOriginY")
+                }
+                .None => return .Err("capture_window_png response is missing contentOriginY")
+            }
+            .Ok(CaptureInfo {
+                width: width
+                height: height
+                scale: scale
+                content_origin_x: origin_x
+                content_origin_y: origin_y
+            })
+        }
+        _ => {
+            let message = match json.field("error") {
+                .Some(v) => match v {
+                    .Str(s) => s.clone(),
+                    _ => "capture_window_png failed"
+                }
+                .None => "capture_window_png failed"
+            }
+            .Err(message)
+        }
+    }
+}

@@ -1,0 +1,28 @@
+/// Blood bindings for Zed's `gpui`: native GPU-rendered desktop windows.
+///
+/// The Blood side owns application state and describes an element tree each
+/// frame. A Rust static library (`native/gpui_shim`) turns that tree into real
+/// GPUI elements and sends input events back to Blood.
+Package {
+    name: "gpui"
+    version: "0.1.0"
+    ffi: .Some { value: Ffi {
+        symbols: ["gpui_*"]
+        common: Link {
+            lib_dirs: ["native/gpui_shim/target/release"]
+            libs: ["gpui_shim"]
+        }
+        macos: Link {
+            frameworks: [
+                "ApplicationServices", "CoreFoundation", "CoreVideo", "Carbon",
+                "Security", "CoreGraphics", "AppKit", "QuartzCore", "Foundation",
+                "Metal", "OpenGL", "SystemConfiguration", "UserNotifications",
+                "UniformTypeIdentifiers",
+            ]
+            libs: ["objc", "iconv"]
+        }
+        linux: Link {
+            libs: ["xkbcommon", "fontconfig", "freetype", "dl", "m"]
+        }
+    } }
+}

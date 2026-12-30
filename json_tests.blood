@@ -1,0 +1,32 @@
+namespace gpui
+
+test "json stringify formats integral numbers compactly" {
+    let value = Json.object([
+        ("a", Json.number(2.0)),
+        ("b", Json.string("x\"y\n")),
+        ("c", Json.boolean(true)),
+        ("d", Json.null()),
+        ("e", Json.array([Json.number(1.5), Json.number(-4.0)])),
+    ])
+    assert value.stringify() == "{\"a\":2,\"b\":\"x\\\"y\\n\",\"c\":true,\"d\":null,\"e\":[1.5,-4]}"
+}
+
+test "json parse round trips objects, arrays, escapes and unicode" {
+    let parsed = Json.parse("{\"item\":\"Gem\",\"n\":3,\"list\":[1,2,{\"k\":\"\\u00e9\\ud83d\\ude80\"}],\"ok\":false,\"none\":null}")
+    let value = parsed ?? Json.null()
+    assert (value.field("item") ?? Json.null()).as_str() == "Gem"
+    assert (value.field("n") ?? Json.null()).as_f64() == 3.0
+    assert (value.field("n") ?? Json.null()).as_i64() == 3
+    assert (value.field("ok") ?? Json.null()).as_bool() == false
+    assert (value.field("none") ?? Json.null()).is_null()
+    assert value.field("missing") is .None
+    assert (value.field("list") ?? Json.null()).stringify() == "[1,2,{\"k\":\"é🚀\"}]"
+}
+
+test "json parse rejects malformed input" {
+    assert Json.parse("not json") is .None
+    assert Json.parse("{\"a\":}") is .None
+    assert Json.parse("") is .None
+    assert Json.parse("[1,2") is .None
+    assert Json.parse("{\"a\":1} extra") is .None
+}

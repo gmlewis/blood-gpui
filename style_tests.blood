@@ -1,0 +1,86 @@
+namespace gpui
+
+test "style serializes new properties" {
+    let style = Style.new()
+    style.focusable(true)
+    style.tab_index(2)
+    style.focus_ring("#7c9cff", 2)
+    style.italic()
+    style.line_clamp(2)
+    style.border_top(3)
+    style.bg_gradient(135.0, "#111111", "#222222")
+    let json = style.to_json().stringify()
+    assert json.contains("\"focusable\":true")
+    assert json.contains("\"tabIndex\":2")
+    assert json.contains("\"focusRingColor\":\"#7c9cff\"")
+    assert json.contains("\"italic\":true")
+    assert json.contains("\"lineClamp\":2")
+    assert json.contains("\"borderTopWidth\":3")
+    assert json.contains("\"backgroundGradient\"")
+}
+
+test "style depth serializes" {
+    let style = Style.new()
+    style.rounded_corners(18, 4, 18, 4)
+    style.grid_rows(2)
+    style.col_span(2)
+    style.row_span(3)
+    style.pattern_slash("#888888", width: 1.0, interval: 5.0)
+    style.bg_gradient(120.0, "#111111", "#222222", color_space: .Oklab)
+    style.underline_style(color: "#ff0000", thickness: 1.0, wavy: true)
+    style.strikethrough_style(color: "#00ff00", thickness: 2.0)
+    style.white_space(.Nowrap)
+    style.text_overflow_truncate()
+    style.hover_style("borderRadius", Json.number(999.0))
+    style.focus_style("backgroundColor", Json.string("#00ff00"))
+    let json = style.to_json().stringify()
+    assert json.contains("\"borderTopLeftRadius\":18")
+    assert json.contains("\"borderBottomRightRadius\":18")
+    assert json.contains("\"gridRows\":2")
+    assert json.contains("\"colSpan\":2")
+    assert json.contains("\"rowSpan\":3")
+    assert json.contains("\"patternSlash\"")
+    assert json.contains("\"colorSpace\":\"oklab\"")
+    assert json.contains("\"underlineWavy\":true")
+    assert json.contains("\"strikethroughColor\":\"#00ff00\"")
+    assert json.contains("\"whiteSpace\":\"nowrap\"")
+    assert json.contains("\"textOverflow\":\"truncate\"")
+    assert json.contains("\"hoverStyle\"")
+    assert json.contains("\"focusStyle\"")
+}
+
+test "style enum serializations" {
+    let style = Style.new()
+    style.white_space(.Nowrap)
+    style.cursor(.Crosshair)
+    style.shadow(.Lg)
+    style.align_content(.SpaceEvenly)
+    style.align_items(.Baseline)
+    style.align_self(.FlexStart)
+    style.object_fit(.Cover)
+    style.text_align(.Center)
+    let json = style.to_json().stringify()
+    assert json.contains("\"whiteSpace\":\"nowrap\"")
+    assert json.contains("\"cursor\":\"crosshair\"")
+    assert json.contains("\"shadow\":\"lg\"")
+    assert json.contains("\"alignContent\":\"space-evenly\"")
+    assert json.contains("\"alignItems\":\"baseline\"")
+    assert json.contains("\"alignSelf\":\"flex-start\"")
+    assert json.contains("\"objectFit\":\"cover\"")
+    assert json.contains("\"textAlign\":\"center\"")
+}
+
+test "unknown style keys are reported" {
+    let style = Style.new()
+    style.set("thisIsNotARealKey", Json.number(1.0))
+    style.padding(4)
+    assert style.unknown_keys() == ["thisIsNotARealKey"]
+}
+
+test "known style keys pass validation" {
+    let style = Style.new()
+    style.padding(4)
+    style.gap(8)
+    style.scrollbar_width(8)
+    assert style.unknown_keys().len() == 0u64
+}

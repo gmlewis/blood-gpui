@@ -1,0 +1,5 @@
+/// The library version string.
+namespace gpui
+
+/// Return the library version string.
+pub fn get_version() -> str { "0.1.0" }

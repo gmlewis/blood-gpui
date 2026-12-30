@@ -1,0 +1,2114 @@
+/// The element tree a Blood app builds each frame.
+namespace gpui
+
+/// The kind of a node.
+@derive(Copy, Eq, Show)
+pub enum NodeKind {
+    Element,
+    Text,
+    Input,
+    Editor,
+}
+
+/// One node: a styled element, a plain text run, or a text field.
+pub struct Node<S, Msg> {
+    pub kind: NodeKind
+    pub tag: str
+    pub value: str
+    pub placeholder: str
+    pub named: str
+    pub data: Json
+    pub style: Style
+    pub drag: Json
+    pub capture_bounds: bool
+    pub mouse_window: Vec<str>
+    pub events: Vec<(str, Msg)>
+    pub children: Vec<Node<S, Msg>>
+    /// Row builder for `list` nodes (zero or one element).
+    pub rows: Vec<fn(S, i64) -> Node<S, Msg>>
+}
+
+/// Options for `image` and `svg`.
+@derive(Copy)
+pub struct SizeOptions {
+    pub width: i64 = 0
+    pub height: i64 = 0
+}
+
+/// Options for `svg`.
+pub struct SvgOptions {
+    pub color: str = "#ededed"
+    pub width: i64 = 0
+    pub height: i64 = 0
+}
+
+/// Options for `input` and `editor`.
+pub struct InputOptions<Msg> {
+    pub on_change: Option<Msg> = .None
+    pub on_submit: Option<Msg> = .None
+}
+
+/// A blank element node with the given tag.
+pub fn el<S, Msg>(tag: str) -> Node<S, Msg> {
+    Node<S, Msg> {
+        kind: .Element
+        tag: tag.clone()
+        value: ""
+        placeholder: ""
+        named: ""
+        data: Json.Null
+        style: Style.new()
+        drag: Json.Null
+        capture_bounds: false
+        mouse_window: []
+        events: []
+        children: []
+        rows: []
+    }
+}
+
+/// A plain text run.
+pub fn text<S, Msg>(value: str) -> Node<S, Msg> {
+    Node<S, Msg> {
+        kind: .Text
+        tag: ""
+        value: value.clone()
+        placeholder: ""
+        named: ""
+        data: Json.Null
+        style: Style.new()
+        drag: Json.Null
+        capture_bounds: false
+        mouse_window: []
+        events: []
+        children: []
+        rows: []
+    }
+}
+
+/// A `div`.
+pub fn div<S, Msg>() -> Node<S, Msg> { el<S, Msg>("div") }
+
+/// A styled text element. Use its style methods for size and color.
+pub fn text_view<S, Msg>(value: str) -> Node<S, Msg> {
+    div<S, Msg>().child(text<S, Msg>(value))
+}
+
+/// A full-width text paragraph that wraps and can shrink inside a column.
+pub fn paragraph<S, Msg>(value: str) -> Node<S, Msg> {
+    div<S, Msg>().w_full().min_w(0).child(text<S, Msg>(value))
+}
+
+/// A single-line text field with a real GPUI focus handle and cursor.
+pub fn input<S, Msg: std.Clone>(value: str, placeholder: str) -> Node<S, Msg> {
+    input_with<S, Msg>(value, placeholder, InputOptions<Msg> {})
+}
+
+/// A single-line text field with change/submit message handlers.
+pub fn input_with<S, Msg: std.Clone>(
+    value: str,
+    placeholder: str,
+    opts: InputOptions<Msg>,
+) -> Node<S, Msg> {
+    let node = Node<S, Msg> {
+        kind: .Input
+        tag: ""
+        value: value.clone()
+        placeholder: placeholder.clone()
+        named: ""
+        data: Json.Null
+        style: Style.new()
+        drag: Json.Null
+        capture_bounds: false
+        mouse_window: []
+        events: []
+        children: []
+        rows: []
+    }
+    let out = node
+    match opts.on_change {
+        .Some(m) => out.events.push(("change", m.clone()))
+        .None => ()
+    }
+    match opts.on_submit {
+        .Some(m) => out.events.push(("submit", m.clone()))
+        .None => ()
+    }
+    out
+}
+
+/// A multi-line text editor: selection, clipboard, undo/redo, line movement.
+pub fn editor<S, Msg: std.Clone>(value: str, placeholder: str) -> Node<S, Msg> {
+    editor_with<S, Msg>(value, placeholder, InputOptions<Msg> {})
+}
+
+/// A multi-line text editor with change/submit message handlers.
+pub fn editor_with<S, Msg: std.Clone>(
+    value: str,
+    placeholder: str,
+    opts: InputOptions<Msg>,
+) -> Node<S, Msg> {
+    let node = Node<S, Msg> {
+        kind: .Editor
+        tag: ""
+        value: value.clone()
+        placeholder: placeholder.clone()
+        named: ""
+        data: Json.Null
+        style: Style.new()
+        drag: Json.Null
+        capture_bounds: false
+        mouse_window: []
+        events: []
+        children: []
+        rows: []
+    }
+    let out = node
+    match opts.on_change {
+        .Some(m) => out.events.push(("change", m.clone()))
+        .None => ()
+    }
+    match opts.on_submit {
+        .Some(m) => out.events.push(("submit", m.clone()))
+        .None => ()
+    }
+    out
+}
+
+/// An image from a local path.
+pub fn image<S, Msg>(src: str, opts: SizeOptions = .{}) -> Node<S, Msg> {
+    let node = el<S, Msg>("img")
+    let out = node
+    out.data = Json.string(src)
+    if opts.width > 0 { out.style.width(opts.width) }
+    if opts.height > 0 { out.style.height(opts.height) }
+    out
+}
+
+/// An image that shows `loading` while the asset resolves and `fallback` when
+/// it cannot be found.
+pub fn image_with<S, Msg>(
+    src: str,
+    move loading: Node<S, Msg>,
+    move fallback: Node<S, Msg>,
+) -> Node<S, Msg> {
+    let node = el<S, Msg>("img_request")
+    let out = node
+    out.children.push(move loading)
+    out.children.push(move fallback)
+    out.data = Json.string(src)
+    out
+}
+
+/// A tinted SVG image from a local path.
+pub fn svg<S, Msg>(src: str, opts: SvgOptions = .{}) -> Node<S, Msg> {
+    let node = el<S, Msg>("svg")
+    let out = node
+    out.data = Json.string(src)
+    out.style.color(opts.color)
+    if opts.width > 0 { out.style.width(opts.width) }
+    if opts.height > 0 { out.style.height(opts.height) }
+    out
+}
+
+/// A virtualized fixed-height list. Only visible rows are built by calling
+/// `rows(state, index)` for each visible index.
+pub fn list<S, Msg>(
+    key: str,
+    count: i64,
+    rows: fn(S, i64) -> Node<S, Msg>,
+) -> Node<S, Msg> {
+    let node = el<S, Msg>("list")
+    let out = node
+    out.data = Json.object([
+        ("key", Json.string(key)),
+        ("count", Json.number(count.to_f64())),
+    ])
+    out.rows.push(rows)
+    out
+}
+
+/// One styled run inside `text_runs`.
+pub struct TextSpan {
+    pub text: str
+    pub color: str
+    pub bold: bool
+    pub italic: bool
+    pub underline: bool
+    pub strikethrough: bool
+    pub background: str
+}
+
+/// Options for `span`.
+pub struct SpanOptions {
+    pub color: str = ""
+    pub bold: bool = false
+    pub italic: bool = false
+    pub underline: bool = false
+    pub strikethrough: bool = false
+    pub background: str = ""
+}
+
+/// Builds one styled run.
+pub fn span(text: str, opts: SpanOptions = .{}) -> TextSpan {
+    TextSpan {
+        text: text.clone()
+        color: opts.color.clone()
+        bold: opts.bold
+        italic: opts.italic
+        underline: opts.underline
+        strikethrough: opts.strikethrough
+        background: opts.background.clone()
+    }
+}
+
+/// A line of text made of differently styled runs.
+pub fn text_runs<S, Msg>(move runs: Vec<TextSpan>) -> Node<S, Msg> {
+    let items: Vec<Json> = []
+    for run in runs {
+        items.push(Json.object([
+            ("text", Json.string(run.text)),
+            ("color", Json.string(run.color)),
+            ("backgroundColor", Json.string(run.background)),
+            ("bold", Json.boolean(run.bold)),
+            ("italic", Json.boolean(run.italic)),
+            ("underline", Json.boolean(run.underline)),
+            ("strikethrough", Json.boolean(run.strikethrough)),
+        ]))
+    }
+    let node = el<S, Msg>("runs")
+    let out = node
+    out.data = Json.array(move items)
+    out
+}
+
+/// Tracks the mouse on the whole window while the pointer is over this node.
+pub fn Node.on_mouse_window<S, Msg>(
+    move n: Node<S, Msg>,
+    kinds: Vec<MouseWindowKind>,
+) -> Node<S, Msg> {
+    let out = n
+    let names: Vec<str> = []
+    for kind in kinds {
+        names.push(kind.as_str().clone())
+    }
+    out.mouse_window = move names
+    out
+}
+
+/// Records this node's measured bounds each frame.
+pub fn Node.capture_bounds<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.capture_bounds = true
+    out
+}
+
+/// Gives the node a key context for scoped shortcuts.
+pub fn Node.key_context<S, Msg>(move n: Node<S, Msg>, context: str) -> Node<S, Msg> {
+    let out = n
+    out.style.set("keyContext", Json.string(context))
+    out
+}
+
+/// Options for `anchored`.
+@derive(Copy)
+pub struct AnchorOptions {
+    pub corner: Anchor = .TopLeft
+    pub offset_x: f64 = 0.0
+    pub offset_y: f64 = 0.0
+    pub snap: bool = true
+    pub priority: i64 = 0
+}
+
+/// Places a child next to `(x, y)` in window coordinates, avoiding window edges.
+pub fn anchored<S, Msg>(
+    move child: Node<S, Msg>,
+    x: f64,
+    y: f64,
+    opts: AnchorOptions = .{},
+) -> Node<S, Msg> {
+    let node = el<S, Msg>("anchored")
+    let out = node
+    out.children.push(move child)
+    out.data = Json.object([
+        ("x", Json.number(x)),
+        ("y", Json.number(y)),
+        ("corner", Json.string(opts.corner.as_str())),
+        ("offsetX", Json.number(opts.offset_x)),
+        ("offsetY", Json.number(opts.offset_y)),
+        ("snap", Json.boolean(opts.snap)),
+        ("priority", Json.number(opts.priority.to_f64())),
+    ])
+    out
+}
+
+/// Options for `deferred`.
+@derive(Copy)
+pub struct DeferredOptions {
+    pub priority: i64 = 1
+}
+
+/// Paints the child after ancestors and later siblings, at the given priority.
+pub fn deferred<S, Msg>(
+    move child: Node<S, Msg>,
+    opts: DeferredOptions = .{},
+) -> Node<S, Msg> {
+    let node = el<S, Msg>("deferred")
+    let out = node
+    out.children.push(move child)
+    out.data = Json.object([
+        ("priority", Json.number(opts.priority.to_f64())),
+    ])
+    out
+}
+
+/// One vector path for `canvas_paths`. Coordinates are canvas fractions.
+pub struct CanvasPath {
+    pub commands: Vec<Json>
+    pub fill: str
+    pub stroke: str
+    pub width: f64
+    pub dash: Vec<f64>
+}
+
+/// Options for `canvas_path`.
+pub struct CanvasPathOptions {
+    pub fill: str = ""
+    pub stroke: str = ""
+    pub width: f64 = 2.0
+    pub dash: Vec<f64> = []
+}
+
+/// A vector path command.
+pub fn path_move(x: f64, y: f64) -> Json {
+    Json.array([Json.string("move"), Json.number(x), Json.number(y)])
+}
+
+/// A vector path command.
+pub fn path_line(x: f64, y: f64) -> Json {
+    Json.array([Json.string("line"), Json.number(x), Json.number(y)])
+}
+
+/// A vector path command.
+pub fn path_quad(cx: f64, cy: f64, x: f64, y: f64) -> Json {
+    Json.array([
+        Json.string("quad"),
+        Json.number(cx),
+        Json.number(cy),
+        Json.number(x),
+        Json.number(y),
+    ])
+}
+
+/// A vector path command.
+pub fn path_cubic(
+    c1x: f64,
+    c1y: f64,
+    c2x: f64,
+    c2y: f64,
+    x: f64,
+    y: f64,
+) -> Json {
+    Json.array([
+        Json.string("cubic"),
+        Json.number(c1x),
+        Json.number(c1y),
+        Json.number(c2x),
+        Json.number(c2y),
+        Json.number(x),
+        Json.number(y),
+    ])
+}
+
+/// A vector path command.
+pub fn path_arc(
+    rx: f64,
+    ry: f64,
+    rotation: f64,
+    large_arc: bool,
+    sweep: bool,
+    x: f64,
+    y: f64,
+) -> Json {
+    Json.array([
+        Json.string("arc"),
+        Json.number(rx),
+        Json.number(ry),
+        Json.number(rotation),
+        Json.boolean(large_arc),
+        Json.boolean(sweep),
+        Json.number(x),
+        Json.number(y),
+    ])
+}
+
+/// A vector path command.
+pub fn path_close() -> Json {
+    Json.array([Json.string("close")])
+}
+
+/// A path painted with a fill, a stroke, or both. `width` is in pixels.
+pub fn canvas_path(
+    move commands: Vec<Json>,
+    opts: CanvasPathOptions = .{},
+) -> CanvasPath {
+    CanvasPath {
+        commands: move commands
+        fill: opts.fill.clone()
+        stroke: opts.stroke.clone()
+        width: opts.width
+        dash: opts.dash.clone()
+    }
+}
+
+/// A canvas made only of vector paths.
+pub fn canvas_paths<S, Msg>(
+    paths: Vec<CanvasPath>,
+    width: i64,
+    height: i64,
+) -> Node<S, Msg> {
+    let items: Vec<Json> = []
+    for path in paths {
+        let dashes: Vec<Json> = []
+        for dash in path.dash {
+            dashes.push(Json.number(dash))
+        }
+        items.push(Json.object([
+            ("type", Json.string("path")),
+            ("commands", Json.array(path.commands.clone())),
+            ("fill", Json.string(path.fill)),
+            ("stroke", Json.string(path.stroke)),
+            ("width", Json.number(path.width)),
+            ("dash", Json.array(move dashes)),
+        ]))
+    }
+    let node = el<S, Msg>("canvas").w(width).h(height)
+    let out = node
+    out.data = Json.array(move items)
+    out
+}
+
+/// A single custom-paint instruction. Coordinates are fractions of the canvas.
+pub struct CanvasOp {
+    pub kind: str
+    pub x: f64
+    pub y: f64
+    pub w: f64
+    pub h: f64
+    pub color: str
+    pub radius: f64
+    pub text: str
+    pub size: f64
+}
+
+/// Options for `canvas_rect`.
+@derive(Copy)
+pub struct RectOptions {
+    pub radius: f64 = 0.0
+}
+
+/// A rounded rectangle canvas op.
+pub fn canvas_rect(
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    color: str,
+    opts: RectOptions = .{},
+) -> CanvasOp {
+    CanvasOp {
+        kind: "rect"
+        x: x
+        y: y
+        w: w
+        h: h
+        color: color.clone()
+        radius: opts.radius
+        text: ""
+        size: 0.0
+    }
+}
+
+/// A circle canvas op.
+pub fn canvas_circle(cx: f64, cy: f64, r: f64, color: str) -> CanvasOp {
+    CanvasOp {
+        kind: "circle"
+        x: cx - r
+        y: cy - r
+        w: r * 2.0
+        h: r * 2.0
+        color: color.clone()
+        radius: r
+        text: ""
+        size: 0.0
+    }
+}
+
+/// Options for `canvas_line`.
+@derive(Copy)
+pub struct LineOptions {
+    pub thickness: f64 = 0.002
+}
+
+/// A line from `(x1, y1)` to `(x2, y2)`, in fractions of the canvas box.
+pub fn canvas_line(
+    x1: f64,
+    y1: f64,
+    x2: f64,
+    y2: f64,
+    color: str,
+    opts: LineOptions = .{},
+) -> CanvasOp {
+    CanvasOp {
+        kind: "line"
+        x: x1
+        y: y1
+        w: x2
+        h: y2
+        color: color.clone()
+        radius: opts.thickness
+        text: ""
+        size: 0.0
+    }
+}
+
+/// Options for `canvas_text`.
+@derive(Copy)
+pub struct CanvasTextOptions {
+    pub size: f64 = 12.0
+}
+
+/// A single line of text at `(x, y)` in fractions of the canvas box.
+pub fn canvas_text(
+    x: f64,
+    y: f64,
+    text: str,
+    color: str,
+    opts: CanvasTextOptions = .{},
+) -> CanvasOp {
+    CanvasOp {
+        kind: "text"
+        x: x
+        y: y
+        w: 0.0
+        h: 0.0
+        color: color.clone()
+        radius: 0.0
+        text: text.clone()
+        size: opts.size
+    }
+}
+
+priv fn CanvasOp.to_json(op: CanvasOp) -> Json {
+    Json.object([
+        ("type", Json.string(op.kind)),
+        ("x", Json.number(op.x)),
+        ("y", Json.number(op.y)),
+        ("w", Json.number(op.w)),
+        ("h", Json.number(op.h)),
+        ("color", Json.string(op.color)),
+        ("radius", Json.number(op.radius)),
+        ("text", Json.string(op.text)),
+        ("size", Json.number(op.size)),
+    ])
+}
+
+/// A custom-painted canvas.
+pub fn canvas<S, Msg>(ops: Vec<CanvasOp>, width: i64, height: i64) -> Node<S, Msg> {
+    let node = el<S, Msg>("canvas").w(width).h(height)
+    let items: Vec<Json> = []
+    for op in ops {
+        items.push(op.to_json())
+    }
+    let out = node
+    out.data = Json.array(move items)
+    out
+}
+
+/// A flexible spacer.
+pub fn spacer<S, Msg>() -> Node<S, Msg> {
+    div<S, Msg>().grow(1.0).basis(0)
+}
+
+/// A vertical stack.
+pub fn column<S, Msg>(move children: Vec<Node<S, Msg>>) -> Node<S, Msg> {
+    let base = div<S, Msg>().flex_col()
+    let out = base
+    for child in move children {
+        out.children.push(child)
+    }
+    out
+}
+
+/// A horizontal row.
+pub fn row<S, Msg>(move children: Vec<Node<S, Msg>>) -> Node<S, Msg> {
+    let base = div<S, Msg>().flex_row()
+    let out = base
+    for child in move children {
+        out.children.push(child)
+    }
+    out
+}
+
+/// Appends one child.
+pub fn Node.child<S, Msg>(move n: Node<S, Msg>, move child: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.children.push(move child)
+    out
+}
+
+/// Appends several children.
+pub fn Node.children<S, Msg>(
+    move n: Node<S, Msg>,
+    move children: Vec<Node<S, Msg>>,
+) -> Node<S, Msg> {
+    let out = n
+    for child in move children {
+        out.children.push(child)
+    }
+    out
+}
+
+/// Gives the node a stable, app-chosen id.
+pub fn Node.named<S, Msg>(move n: Node<S, Msg>, id: str) -> Node<S, Msg> {
+    let out = n
+    out.named = id.clone()
+    out
+}
+
+/// Registers an event handler that emits `msg`.
+pub fn Node.on<S, Msg: std.Clone>(move n: Node<S, Msg>, event: str, msg: Msg) -> Node<S, Msg> {
+    let out = n
+    out.events.push((event.clone(), msg.clone()))
+    out
+}
+
+/// A click handler.
+pub fn Node.on_click<S, Msg: std.Clone>(move n: Node<S, Msg>, msg: Msg) -> Node<S, Msg> {
+    let out = n
+    out.events.push(("click", msg.clone()))
+    out
+}
+
+/// A mouse-down handler.
+pub fn Node.on_mouse_down<S, Msg: std.Clone>(move n: Node<S, Msg>, msg: Msg) -> Node<S, Msg> {
+    let out = n
+    out.events.push(("mouseDown", msg.clone()))
+    out
+}
+
+/// A mouse-up handler.
+pub fn Node.on_mouse_up<S, Msg: std.Clone>(move n: Node<S, Msg>, msg: Msg) -> Node<S, Msg> {
+    let out = n
+    out.events.push(("mouseUp", msg.clone()))
+    out
+}
+
+/// A press that lands outside this node.
+pub fn Node.on_mouse_down_out<S, Msg: std.Clone>(move n: Node<S, Msg>, msg: Msg) -> Node<S, Msg> {
+    let out = n
+    out.events.push(("mouseDownOut", msg.clone()))
+    out
+}
+
+/// A release that lands outside this node.
+pub fn Node.on_mouse_up_out<S, Msg: std.Clone>(move n: Node<S, Msg>, msg: Msg) -> Node<S, Msg> {
+    let out = n
+    out.events.push(("mouseUpOut", msg.clone()))
+    out
+}
+
+/// The pointer leaving the node's bounds.
+pub fn Node.on_mouse_exit<S, Msg: std.Clone>(move n: Node<S, Msg>, msg: Msg) -> Node<S, Msg> {
+    let out = n
+    out.events.push(("mouseExit", msg.clone()))
+    out
+}
+
+/// A non-primary button click.
+pub fn Node.on_aux_click<S, Msg: std.Clone>(move n: Node<S, Msg>, msg: Msg) -> Node<S, Msg> {
+    let out = n
+    out.events.push(("auxClick", msg.clone()))
+    out
+}
+
+/// A mouse-move handler.
+pub fn Node.on_mouse_move<S, Msg: std.Clone>(move n: Node<S, Msg>, msg: Msg) -> Node<S, Msg> {
+    let out = n
+    out.events.push(("mouseMove", msg.clone()))
+    out
+}
+
+/// A hover enter/leave handler.
+pub fn Node.on_hover<S, Msg: std.Clone>(move n: Node<S, Msg>, msg: Msg) -> Node<S, Msg> {
+    let out = n
+    out.events.push(("hover", msg.clone()))
+    out
+}
+
+/// A scroll-wheel handler.
+pub fn Node.on_scroll<S, Msg: std.Clone>(move n: Node<S, Msg>, msg: Msg) -> Node<S, Msg> {
+    let out = n
+    out.events.push(("scroll", msg.clone()))
+    out
+}
+
+/// A key-down handler.
+pub fn Node.on_key_down<S, Msg: std.Clone>(move n: Node<S, Msg>, msg: Msg) -> Node<S, Msg> {
+    let out = n
+    out.events.push(("keyDown", msg.clone()))
+    out
+}
+
+/// A key-up handler.
+pub fn Node.on_key_up<S, Msg: std.Clone>(move n: Node<S, Msg>, msg: Msg) -> Node<S, Msg> {
+    let out = n
+    out.events.push(("keyUp", msg.clone()))
+    out
+}
+
+/// A drop handler.
+pub fn Node.on_drop<S, Msg: std.Clone>(move n: Node<S, Msg>, msg: Msg) -> Node<S, Msg> {
+    let out = n
+    out.events.push(("drop", msg.clone()))
+    out
+}
+
+/// Called when this node receives keyboard focus.
+pub fn Node.on_focus<S, Msg: std.Clone>(move n: Node<S, Msg>, msg: Msg) -> Node<S, Msg> {
+    let out = n
+    out.events.push(("focus", msg.clone()))
+    out
+}
+
+/// Called when this node loses keyboard focus.
+pub fn Node.on_blur<S, Msg: std.Clone>(move n: Node<S, Msg>, msg: Msg) -> Node<S, Msg> {
+    let out = n
+    out.events.push(("blur", msg.clone()))
+    out
+}
+
+/// A JSON string payload for `drag_with`.
+pub fn drag_payload(value: str) -> Json { Json.string(value) }
+
+/// Options for `drag_with`.
+pub struct DragOptions {
+    pub ghost_color: str = "#7c9cff"
+    pub ghost_label: str = "drag"
+}
+
+/// Makes this node a drag source with a JSON payload.
+pub fn Node.drag_with<S, Msg>(
+    move n: Node<S, Msg>,
+    move payload: Json,
+    opts: DragOptions = .{},
+) -> Node<S, Msg> {
+    let out = n
+    out.drag = Json.object([
+        ("payload", payload),
+        ("ghostColor", Json.string(opts.ghost_color)),
+        ("ghostLabel", Json.string(opts.ghost_label)),
+    ])
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Style shortcuts
+// ---------------------------------------------------------------------------
+
+/// Options for `focusable`.
+@derive(Copy)
+pub struct FocusableOptions {
+    pub tab_index: i64 = 0
+    pub tab_stop: bool = true
+}
+
+/// Options for `focus_ring`.
+@derive(Copy)
+pub struct FocusRingOptions {
+    pub width: i64 = 2
+}
+
+/// Options for `animate_opacity`.
+@derive(Copy)
+pub struct AnimateOptions {
+    pub duration_ms: i64 = 600
+    pub easing: Easing = .EaseOut
+}
+
+/// Options for `pulse_opacity`.
+@derive(Copy)
+pub struct PulseOptions {
+    pub duration_ms: i64 = 1200
+    pub easing: Easing = .EaseInOut
+}
+
+/// Applies a whole style object.
+pub fn Node.style<S, Msg>(move n: Node<S, Msg>, move style: Style) -> Node<S, Msg> {
+    let out = n
+    out.style = move style
+    out
+}
+
+/// Sets one arbitrary style property.
+pub fn Node.style_key<S, Msg>(
+    move n: Node<S, Msg>,
+    key: str,
+    move value: Json,
+) -> Node<S, Msg> {
+    let out = n
+    out.style.set(key, move value)
+    out
+}
+
+/// Pads every side.
+pub fn Node.p<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.padding(value)
+    out
+}
+
+/// Pads the horizontal axis.
+pub fn Node.px<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.padding_x(value)
+    out
+}
+
+/// Pads the vertical axis.
+pub fn Node.py<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.padding_y(value)
+    out
+}
+
+/// Pads the top.
+pub fn Node.pt<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.padding_top(value)
+    out
+}
+
+/// Pads the right.
+pub fn Node.pr<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.padding_right(value)
+    out
+}
+
+/// Pads the bottom.
+pub fn Node.pb<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.padding_bottom(value)
+    out
+}
+
+/// Pads the left.
+pub fn Node.pl<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.padding_left(value)
+    out
+}
+
+/// Margins every side.
+pub fn Node.m<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.margin(value)
+    out
+}
+
+/// Margins the horizontal axis.
+pub fn Node.mx<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.margin_x(value)
+    out
+}
+
+/// Margins the vertical axis.
+pub fn Node.my<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.margin_y(value)
+    out
+}
+
+/// Margins the top.
+pub fn Node.mt<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.margin_top(value)
+    out
+}
+
+/// Margins the bottom.
+pub fn Node.mb<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.margin_bottom(value)
+    out
+}
+
+/// Right margin.
+pub fn Node.margin_right<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.margin_right(value)
+    out
+}
+
+/// Left margin.
+pub fn Node.margin_left<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.margin_left(value)
+    out
+}
+
+/// Sets the child gap.
+pub fn Node.gap<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.gap(value)
+    out
+}
+
+/// Sets the row gap.
+pub fn Node.row_gap<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.row_gap(value)
+    out
+}
+
+/// Sets the column gap.
+pub fn Node.column_gap<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.column_gap(value)
+    out
+}
+
+/// A pixel width.
+pub fn Node.w<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.width(value)
+    out
+}
+
+/// A pixel height.
+pub fn Node.h<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.height(value)
+    out
+}
+
+/// Full width.
+pub fn Node.w_full<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.width_full()
+    out
+}
+
+/// Full height.
+pub fn Node.h_full<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.height_full()
+    out
+}
+
+/// A percentage width.
+pub fn Node.w_percent<S, Msg>(move n: Node<S, Msg>, value: f64) -> Node<S, Msg> {
+    let out = n
+    out.style.width_percent(value)
+    out
+}
+
+/// A percentage height.
+pub fn Node.h_percent<S, Msg>(move n: Node<S, Msg>, value: f64) -> Node<S, Msg> {
+    let out = n
+    out.style.height_percent(value)
+    out
+}
+
+/// A minimum width.
+pub fn Node.min_w<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.min_width(value)
+    out
+}
+
+/// A minimum height.
+pub fn Node.min_h<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.min_height(value)
+    out
+}
+
+/// A maximum width.
+pub fn Node.max_w<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.max_width(value)
+    out
+}
+
+/// A maximum height.
+pub fn Node.max_h<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.max_height(value)
+    out
+}
+
+/// Flex grow.
+pub fn Node.grow<S, Msg>(move n: Node<S, Msg>, value: f64) -> Node<S, Msg> {
+    let out = n
+    out.style.flex_grow(value)
+    out
+}
+
+/// Flex shrink.
+pub fn Node.shrink<S, Msg>(move n: Node<S, Msg>, value: f64) -> Node<S, Msg> {
+    let out = n
+    out.style.flex_shrink(value)
+    out
+}
+
+/// Flex basis in pixels.
+pub fn Node.basis<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.flex_basis(value)
+    out
+}
+
+/// A horizontal flex row.
+pub fn Node.flex_row<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.flex_row()
+    out
+}
+
+/// A vertical flex column.
+pub fn Node.flex_col<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.flex_col()
+    out
+}
+
+/// Wraps flex children onto new lines.
+pub fn Node.flex_wrap<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.flex_wrap()
+    out
+}
+
+/// Wraps flex children in reverse order.
+pub fn Node.flex_wrap_reverse<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.flex_wrap_reverse()
+    out
+}
+
+/// Lays children out in a row, right to left.
+pub fn Node.flex_row_reverse<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.flex_row_reverse()
+    out
+}
+
+/// Lays children out in a column, bottom to top.
+pub fn Node.flex_col_reverse<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.flex_col_reverse()
+    out
+}
+
+/// A CSS grid with this many columns.
+pub fn Node.grid<S, Msg>(move n: Node<S, Msg>, columns: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.grid(columns)
+    out
+}
+
+/// Aligns this element inside its parent on the cross axis.
+pub fn Node.align_self<S, Msg>(move n: Node<S, Msg>, value: AlignItems) -> Node<S, Msg> {
+    let out = n
+    out.style.align_self(value)
+    out
+}
+
+/// Aligns all children on the cross axis.
+pub fn Node.align_items<S, Msg>(move n: Node<S, Msg>, value: AlignItems) -> Node<S, Msg> {
+    let out = n
+    out.style.align_items(value)
+    out
+}
+
+/// Distributes children along the cross axis of a multi-line container.
+pub fn Node.align_content<S, Msg>(move n: Node<S, Msg>, value: AlignContent) -> Node<S, Msg> {
+    let out = n
+    out.style.align_content(value)
+    out
+}
+
+/// Preferred aspect ratio (width / height).
+pub fn Node.aspect_ratio<S, Msg>(move n: Node<S, Msg>, value: f64) -> Node<S, Msg> {
+    let out = n
+    out.style.aspect_ratio(value)
+    out
+}
+
+/// A square aspect ratio (1:1).
+pub fn Node.aspect_square<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.aspect_square()
+    out
+}
+
+/// Places the item starting at this 1-based column line.
+pub fn Node.col_start<S, Msg>(move n: Node<S, Msg>, line: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.col_start(line)
+    out
+}
+
+/// Places the item starting at this 1-based row line.
+pub fn Node.row_start<S, Msg>(move n: Node<S, Msg>, line: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.row_start(line)
+    out
+}
+
+/// Centers children on the cross axis.
+pub fn Node.items_center<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.items_center()
+    out
+}
+
+/// Aligns children to the start.
+pub fn Node.items_start<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.items_start()
+    out
+}
+
+/// Aligns children to the end.
+pub fn Node.items_end<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.items_end()
+    out
+}
+
+/// Stretches children across the cross axis.
+pub fn Node.items_stretch<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.items_stretch()
+    out
+}
+
+/// Aligns children on their text baseline.
+pub fn Node.items_baseline<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.items_baseline()
+    out
+}
+
+/// Centers children on the main axis.
+pub fn Node.justify_center<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.justify_center()
+    out
+}
+
+/// Packs children at the start.
+pub fn Node.justify_start<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.justify_start()
+    out
+}
+
+/// Packs children at the end.
+pub fn Node.justify_end<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.justify_end()
+    out
+}
+
+/// Spreads children between the ends.
+pub fn Node.justify_between<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.justify_between()
+    out
+}
+
+/// Centers children along the main axis with equal space around them.
+pub fn Node.justify_around<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.justify_around()
+    out
+}
+
+/// Distributes children along the main axis with strictly equal spacing.
+pub fn Node.justify_evenly<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.justify_evenly()
+    out
+}
+
+/// Sets how space is distributed along the main axis.
+pub fn Node.justify_content<S, Msg>(move n: Node<S, Msg>, value: AlignContent) -> Node<S, Msg> {
+    let out = n
+    out.style.justify_content(value)
+    out
+}
+
+/// Background color.
+pub fn Node.bg<S, Msg>(move n: Node<S, Msg>, color: str) -> Node<S, Msg> {
+    let out = n
+    out.style.bg(color)
+    out
+}
+
+/// Text color.
+pub fn Node.text_color<S, Msg>(move n: Node<S, Msg>, color: str) -> Node<S, Msg> {
+    let out = n
+    out.style.color(color)
+    out
+}
+
+/// Border width and color.
+pub fn Node.border<S, Msg>(move n: Node<S, Msg>, width: i64, color: str) -> Node<S, Msg> {
+    let out = n
+    out.style.border(width, color)
+    out
+}
+
+/// A dashed border.
+pub fn Node.border_dashed<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.border_dashed()
+    out
+}
+
+/// Sets the border color alone.
+pub fn Node.border_color<S, Msg>(move n: Node<S, Msg>, color: str) -> Node<S, Msg> {
+    let out = n
+    out.style.border_color(color)
+    out
+}
+
+/// Corner radius.
+pub fn Node.rounded<S, Msg>(move n: Node<S, Msg>, radius: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.rounded(radius)
+    out
+}
+
+/// A shadow preset.
+pub fn Node.shadow<S, Msg>(move n: Node<S, Msg>, preset: Shadow) -> Node<S, Msg> {
+    let out = n
+    out.style.shadow(preset)
+    out
+}
+
+/// Opacity.
+pub fn Node.opacity<S, Msg>(move n: Node<S, Msg>, value: f64) -> Node<S, Msg> {
+    let out = n
+    out.style.opacity(value)
+    out
+}
+
+/// Vertical scrolling.
+pub fn Node.overflow_y_scroll<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.overflow_y_scroll()
+    out
+}
+
+/// Horizontal scrolling.
+pub fn Node.overflow_x_scroll<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.overflow_x_scroll()
+    out
+}
+
+/// Clips overflow.
+pub fn Node.overflow_hidden<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.overflow_hidden()
+    out
+}
+
+/// Clips overflow without a scroll container.
+pub fn Node.overflow_clip<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.overflow_clip()
+    out
+}
+
+/// Hides the node entirely, including its layout space.
+pub fn Node.display_none<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.display_none()
+    out
+}
+
+/// Lays the node out as a block box.
+pub fn Node.display_block<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.display_block()
+    out
+}
+
+/// Lays the node out as a flex container.
+pub fn Node.display_flex<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.display_flex()
+    out
+}
+
+/// Lays the node out as a grid container.
+pub fn Node.display_grid<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.display_grid()
+    out
+}
+
+/// Invisible but still occupies layout space.
+pub fn Node.visibility_hidden<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.visibility_hidden()
+    out
+}
+
+/// Restores visibility after `visibility_hidden`.
+pub fn Node.visibility_visible<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.visibility_visible()
+    out
+}
+
+/// Width reserved for scrollbars on scroll containers, in pixels.
+pub fn Node.scrollbar_width<S, Msg>(move n: Node<S, Msg>, width: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.scrollbar_width(width)
+    out
+}
+
+/// Restricts scrolling to the axis of the initiating gesture.
+pub fn Node.restrict_scroll_to_axis<S, Msg>(
+    move n: Node<S, Msg>,
+    opts: ToggleOptions = .{},
+) -> Node<S, Msg> {
+    let out = n
+    out.style.restrict_scroll_to_axis(opts.value)
+    out
+}
+
+/// Allows simultaneous horizontal and vertical scrolling.
+pub fn Node.allow_concurrent_scroll<S, Msg>(
+    move n: Node<S, Msg>,
+    opts: ToggleOptions = .{},
+) -> Node<S, Msg> {
+    let out = n
+    out.style.allow_concurrent_scroll(opts.value)
+    out
+}
+
+/// Absolute positioning.
+pub fn Node.absolute<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.absolute()
+    out
+}
+
+/// Relative positioning.
+pub fn Node.relative<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.relative()
+    out
+}
+
+/// Sets `top`.
+pub fn Node.top<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.top(value)
+    out
+}
+
+/// Sets `right`.
+pub fn Node.right<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.right(value)
+    out
+}
+
+/// Sets `bottom`.
+pub fn Node.bottom<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.bottom(value)
+    out
+}
+
+/// Sets `left`.
+pub fn Node.left<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.left(value)
+    out
+}
+
+/// Font size.
+pub fn Node.text_size<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.font_size(value)
+    out
+}
+
+/// Font weight.
+pub fn Node.font_weight<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.font_weight(value)
+    out
+}
+
+/// Line height.
+pub fn Node.line_height<S, Msg>(move n: Node<S, Msg>, value: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.line_height(value)
+    out
+}
+
+/// Centers text.
+pub fn Node.text_center<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.text_center()
+    out
+}
+
+/// Right-aligns text.
+pub fn Node.text_right<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.text_right()
+    out
+}
+
+/// Left-aligns text.
+pub fn Node.text_left<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.text_left()
+    out
+}
+
+/// Aligns text with an explicit alignment.
+pub fn Node.text_align<S, Msg>(move n: Node<S, Msg>, align: TextAlign) -> Node<S, Msg> {
+    let out = n
+    out.style.text_align(align)
+    out
+}
+
+/// Highlights the text with a background color.
+pub fn Node.text_background<S, Msg>(move n: Node<S, Msg>, color: str) -> Node<S, Msg> {
+    let out = n
+    out.style.text_background(color)
+    out
+}
+
+/// Truncates text with an ellipsis.
+pub fn Node.ellipsis<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.ellipsis()
+    out
+}
+
+/// Truncates text with a leading ellipsis.
+pub fn Node.ellipsis_start<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.ellipsis_start()
+    out
+}
+
+/// Truncates the middle of the text with an ellipsis.
+pub fn Node.ellipsis_middle<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.ellipsis_middle()
+    out
+}
+
+/// A pointing-hand cursor.
+pub fn Node.cursor_pointer<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.cursor_pointer()
+    out
+}
+
+/// Background on hover.
+pub fn Node.hover_bg<S, Msg>(move n: Node<S, Msg>, color: str) -> Node<S, Msg> {
+    let out = n
+    out.style.hover_bg(color)
+    out
+}
+
+/// Text color on hover.
+pub fn Node.hover_color<S, Msg>(move n: Node<S, Msg>, color: str) -> Node<S, Msg> {
+    let out = n
+    out.style.hover_color(color)
+    out
+}
+
+/// Background while pressed.
+pub fn Node.active_bg<S, Msg>(move n: Node<S, Msg>, color: str) -> Node<S, Msg> {
+    let out = n
+    out.style.active_bg(color)
+    out
+}
+
+/// Makes the node focusable, with an optional tab order.
+pub fn Node.focusable<S, Msg>(
+    move n: Node<S, Msg>,
+    opts: FocusableOptions = .{},
+) -> Node<S, Msg> {
+    let out = n
+    out.style.focusable(true)
+    out.style.tab_index(opts.tab_index)
+    out.style.tab_stop(opts.tab_stop)
+    out
+}
+
+/// Draws a border while the node has keyboard focus.
+pub fn Node.focus_ring<S, Msg>(
+    move n: Node<S, Msg>,
+    color: str,
+    opts: FocusRingOptions = .{},
+) -> Node<S, Msg> {
+    let out = n
+    out.style.focus_ring(color, opts.width)
+    out
+}
+
+/// Adds a property to the `focusVisibleStyle` refinement.
+pub fn Node.focus_visible_style<S, Msg>(
+    move n: Node<S, Msg>,
+    key: str,
+    move value: Json,
+) -> Node<S, Msg> {
+    let out = n
+    out.style.focus_visible_style(key, move value)
+    out
+}
+
+/// A font family name.
+pub fn Node.font_family<S, Msg>(move n: Node<S, Msg>, name: str) -> Node<S, Msg> {
+    let out = n
+    out.style.font_family(name)
+    out
+}
+
+/// Italic text.
+pub fn Node.italic<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.italic()
+    out
+}
+
+/// Underlined text.
+pub fn Node.underline<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.underline()
+    out
+}
+
+/// Underline color, thickness and style.
+pub fn Node.underline_style<S, Msg>(
+    move n: Node<S, Msg>,
+    opts: UnderlineOptions = .{},
+) -> Node<S, Msg> {
+    let out = n
+    out.style.underline_style(opts)
+    out
+}
+
+/// Struck-through text.
+pub fn Node.strikethrough<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.strikethrough()
+    out
+}
+
+/// Strikethrough color and thickness.
+pub fn Node.strikethrough_style<S, Msg>(
+    move n: Node<S, Msg>,
+    opts: StrikeOptions = .{},
+) -> Node<S, Msg> {
+    let out = n
+    out.style.strikethrough_style(opts)
+    out
+}
+
+/// Truncates text after `lines` lines.
+pub fn Node.line_clamp<S, Msg>(move n: Node<S, Msg>, lines: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.line_clamp(lines)
+    out
+}
+
+/// Turns off `calt` ligatures.
+pub fn Node.disable_ligatures<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.disable_ligatures()
+    out
+}
+
+/// Sets the cursor shown while hovering this node.
+pub fn Node.cursor<S, Msg>(move n: Node<S, Msg>, kind: Cursor) -> Node<S, Msg> {
+    let out = n
+    out.style.cursor(kind)
+    out
+}
+
+/// A border width on one side.
+pub fn Node.border_top<S, Msg>(move n: Node<S, Msg>, width: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.border_top(width)
+    out
+}
+
+/// A border width on one side.
+pub fn Node.border_right<S, Msg>(move n: Node<S, Msg>, width: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.border_right(width)
+    out
+}
+
+/// A border width on one side.
+pub fn Node.border_bottom<S, Msg>(move n: Node<S, Msg>, width: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.border_bottom(width)
+    out
+}
+
+/// A border width on one side.
+pub fn Node.border_left<S, Msg>(move n: Node<S, Msg>, width: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.border_left(width)
+    out
+}
+
+/// A two-stop linear gradient background.
+pub fn Node.bg_gradient<S, Msg>(
+    move n: Node<S, Msg>,
+    angle: f64,
+    from_color: str,
+    to_color: str,
+    opts: GradientOptions = .{},
+) -> Node<S, Msg> {
+    let out = n
+    out.style.bg_gradient(angle, from_color, to_color, opts)
+    out
+}
+
+/// Fades opacity from `from` to `to` once.
+pub fn Node.animate_opacity<S, Msg>(
+    move n: Node<S, Msg>,
+    from: f64,
+    to: f64,
+    opts: AnimateOptions = .{},
+) -> Node<S, Msg> {
+    let out = n
+    out.style.animate_opacity(from, to, opts.duration_ms, opts.easing)
+    out
+}
+
+/// Pulses opacity between `from` and `to` forever.
+pub fn Node.pulse_opacity<S, Msg>(
+    move n: Node<S, Msg>,
+    from: f64,
+    to: f64,
+    opts: PulseOptions = .{},
+) -> Node<S, Msg> {
+    let out = n
+    out.style.pulse_opacity(from, to, opts.duration_ms, opts.easing)
+    out
+}
+
+/// Individual corner radii, clockwise from the top left.
+pub fn Node.rounded_corners<S, Msg>(
+    move n: Node<S, Msg>,
+    top_left: i64,
+    top_right: i64,
+    bottom_right: i64,
+    bottom_left: i64,
+) -> Node<S, Msg> {
+    let out = n
+    out.style.rounded_corners(top_left, top_right, bottom_right, bottom_left)
+    out
+}
+
+/// Grid rows.
+pub fn Node.grid_rows<S, Msg>(move n: Node<S, Msg>, rows: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.grid_rows(rows)
+    out
+}
+
+/// Cells spanned in a grid.
+pub fn Node.col_span<S, Msg>(move n: Node<S, Msg>, span: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.col_span(span)
+    out
+}
+
+/// Rows spanned in a grid.
+pub fn Node.row_span<S, Msg>(move n: Node<S, Msg>, span: i64) -> Node<S, Msg> {
+    let out = n
+    out.style.row_span(span)
+    out
+}
+
+/// A diagonal slash pattern background.
+pub fn Node.pattern_slash<S, Msg>(
+    move n: Node<S, Msg>,
+    color: str,
+    opts: SlashOptions = .{},
+) -> Node<S, Msg> {
+    let out = n
+    out.style.pattern_slash(color, opts)
+    out
+}
+
+/// `normal` or `nowrap`.
+pub fn Node.white_space<S, Msg>(move n: Node<S, Msg>, value: WhiteSpace) -> Node<S, Msg> {
+    let out = n
+    out.style.white_space(value)
+    out
+}
+
+/// Truncates overflowing text with an ellipsis.
+pub fn Node.text_overflow_truncate<S, Msg>(move n: Node<S, Msg>) -> Node<S, Msg> {
+    let out = n
+    out.style.text_overflow_truncate()
+    out
+}
+
+/// Adds one property to the hover refinement.
+pub fn Node.hover_style<S, Msg>(
+    move n: Node<S, Msg>,
+    key: str,
+    move value: Json,
+) -> Node<S, Msg> {
+    let out = n
+    out.style.hover_style(key, move value)
+    out
+}
+
+/// Adds one property to the pressed refinement.
+pub fn Node.active_style<S, Msg>(
+    move n: Node<S, Msg>,
+    key: str,
+    move value: Json,
+) -> Node<S, Msg> {
+    let out = n
+    out.style.active_style(key, move value)
+    out
+}
+
+/// Adds one property to the focus refinement.
+pub fn Node.focus_style<S, Msg>(
+    move n: Node<S, Msg>,
+    key: str,
+    move value: Json,
+) -> Node<S, Msg> {
+    let out = n
+    out.style.focus_style(key, move value)
+    out
+}
+
+/// How an image is fitted inside its box.
+pub fn Node.object_fit<S, Msg>(move n: Node<S, Msg>, fit: ObjectFit) -> Node<S, Msg> {
+    let out = n
+    out.style.object_fit(fit)
+    out
+}
+
+/// Renders an image in grayscale.
+pub fn Node.grayscale<S, Msg>(move n: Node<S, Msg>, value: bool) -> Node<S, Msg> {
+    let out = n
+    out.style.grayscale(value)
+    out
+}
+
+// ---------------------------------------------------------------------------
+// Serialization
+// ---------------------------------------------------------------------------
+
+/// Serializes the tree and registers every event handler under
+/// `"<path>|<event>"`.
+pub fn Node.to_json<S, Msg: std.Clone>(
+    n: Node<S, Msg>,
+    mut handlers: Map<str, Msg>,
+    path: str,
+) -> Json {
+    let node_path = if n.named.is_empty() { path.clone() } else { n.named.clone() }
+    match n.kind {
+        .Text => {
+            let fields: Vec<(str, Json)> = [
+                ("kind", Json.string("text")),
+                ("value", Json.string(n.value)),
+                ("style", n.style.to_json()),
+            ]
+            if n.named != "" {
+                fields.push(("id", Json.string(n.named)))
+            }
+            Json.Obj(move fields)
+        }
+        .Input | .Editor => {
+            let kind_name = if n.kind is .Editor { "editor" } else { "input" }
+            let events: Vec<Json> = []
+            for pair in n.events {
+                let (event, msg) = pair
+                events.push(Json.string(event))
+                handlers.insert("$node_path|$event", msg.clone())
+            }
+            Json.Obj([
+                ("kind", Json.string(kind_name)),
+                ("id", Json.string(node_path)),
+                ("value", Json.string(n.value)),
+                ("placeholder", Json.string(n.placeholder)),
+                ("style", n.style.to_json()),
+                ("events", Json.array(move events)),
+                ("children", Json.array([])),
+            ])
+        }
+        .Element => {
+            let events: Vec<Json> = []
+            for pair in n.events {
+                let (event, msg) = pair
+                events.push(Json.string(event))
+                handlers.insert("$node_path|$event", msg.clone())
+            }
+            let children: Vec<Json> = []
+            let index = 0i64
+            for child in n.children {
+                let child_path = "$node_path.$index"
+                let owned = child.clone()
+                children.push(owned.to_json(mut handlers, child_path))
+                index += 1i64
+            }
+            let fields: Vec<(str, Json)> = [
+                ("kind", Json.string("element")),
+                ("id", Json.string(node_path)),
+                ("tag", Json.string(n.tag)),
+                ("style", n.style.to_json()),
+                ("data", n.data.clone()),
+                ("drag", n.drag.clone()),
+                ("events", Json.array(move events)),
+                ("children", Json.array(move children)),
+            ]
+            if n.capture_bounds {
+                fields.push(("captureBounds", Json.boolean(true)))
+            }
+            if !n.mouse_window.is_empty() {
+                let names: Vec<Json> = []
+                for kind in n.mouse_window {
+                    names.push(Json.string(kind))
+                }
+                fields.push(("mouseWindow", Json.array(move names)))
+            }
+            Json.Obj(move fields)
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Typed tree builders
+// ---------------------------------------------------------------------------
+
+/// A zero-sized builder that fixes the state and message types for every tree
+/// constructor, so `ui.div()`, `ui.text_view(...)` and friends need no explicit
+/// type arguments.
+@derive(Copy)
+pub struct Ui<S, Msg> {}
+
+/// A `div`.
+pub fn Ui.div<S, Msg>(ui: Ui<S, Msg>) -> Node<S, Msg> {
+    let _ = ui
+    div<S, Msg>()
+}
+
+/// An element with an arbitrary tag.
+pub fn Ui.el<S, Msg>(ui: Ui<S, Msg>, tag: str) -> Node<S, Msg> {
+    let _ = ui
+    el<S, Msg>(tag)
+}
+
+/// A plain text run.
+pub fn Ui.text<S, Msg>(ui: Ui<S, Msg>, value: str) -> Node<S, Msg> {
+    let _ = ui
+    text<S, Msg>(value)
+}
+
+/// A styled text element.
+pub fn Ui.text_view<S, Msg>(ui: Ui<S, Msg>, value: str) -> Node<S, Msg> {
+    let _ = ui
+    text_view<S, Msg>(value)
+}
+
+/// A full-width wrapping paragraph.
+pub fn Ui.paragraph<S, Msg>(ui: Ui<S, Msg>, value: str) -> Node<S, Msg> {
+    let _ = ui
+    paragraph<S, Msg>(value)
+}
+
+/// A single-line text field.
+pub fn Ui.input<S, Msg: std.Clone>(ui: Ui<S, Msg>, value: str, placeholder: str) -> Node<S, Msg> {
+    let _ = ui
+    input<S, Msg>(value, placeholder)
+}
+
+/// A single-line text field with change/submit handlers.
+pub fn Ui.input_with<S, Msg: std.Clone>(
+    ui: Ui<S, Msg>,
+    value: str,
+    placeholder: str,
+    opts: InputOptions<Msg>,
+) -> Node<S, Msg> {
+    let _ = ui
+    input_with<S, Msg>(value, placeholder, opts)
+}
+
+/// A multi-line text editor.
+pub fn Ui.editor<S, Msg: std.Clone>(ui: Ui<S, Msg>, value: str, placeholder: str) -> Node<S, Msg> {
+    let _ = ui
+    editor<S, Msg>(value, placeholder)
+}
+
+/// A multi-line text editor with change/submit handlers.
+pub fn Ui.editor_with<S, Msg: std.Clone>(
+    ui: Ui<S, Msg>,
+    value: str,
+    placeholder: str,
+    opts: InputOptions<Msg>,
+) -> Node<S, Msg> {
+    let _ = ui
+    editor_with<S, Msg>(value, placeholder, opts)
+}
+
+/// An image from a local path.
+pub fn Ui.image<S, Msg>(ui: Ui<S, Msg>, src: str, opts: SizeOptions = .{}) -> Node<S, Msg> {
+    let _ = ui
+    image<S, Msg>(src, opts)
+}
+
+/// An image with loading and fallback subtrees.
+pub fn Ui.image_with<S, Msg>(
+    ui: Ui<S, Msg>,
+    src: str,
+    move loading: Node<S, Msg>,
+    move fallback: Node<S, Msg>,
+) -> Node<S, Msg> {
+    let _ = ui
+    let node = el<S, Msg>("img_request")
+    let out = node
+    out.children.push(move loading)
+    out.children.push(move fallback)
+    out.data = Json.string(src)
+    out
+}
+
+/// A tinted SVG image.
+pub fn Ui.svg<S, Msg>(ui: Ui<S, Msg>, src: str, opts: SvgOptions = .{}) -> Node<S, Msg> {
+    let _ = ui
+    svg<S, Msg>(src, opts)
+}
+
+/// A virtualized fixed-height list.
+pub fn Ui.list<S, Msg>(
+    ui: Ui<S, Msg>,
+    key: str,
+    count: i64,
+    rows: fn(S, i64) -> Node<S, Msg>,
+) -> Node<S, Msg> {
+    let _ = ui
+    list<S, Msg>(key, count, rows)
+}
+
+/// A line of styled text runs.
+pub fn Ui.text_runs<S, Msg>(ui: Ui<S, Msg>, move runs: Vec<TextSpan>) -> Node<S, Msg> {
+    let _ = ui
+    text_runs<S, Msg>(move runs)
+}
+
+/// A custom-painted canvas.
+pub fn Ui.canvas<S, Msg>(ui: Ui<S, Msg>, ops: Vec<CanvasOp>, width: i64, height: i64) -> Node<S, Msg> {
+    let _ = ui
+    canvas<S, Msg>(ops, width, height)
+}
+
+/// A canvas made of vector paths.
+pub fn Ui.canvas_paths<S, Msg>(
+    ui: Ui<S, Msg>,
+    paths: Vec<CanvasPath>,
+    width: i64,
+    height: i64,
+) -> Node<S, Msg> {
+    let _ = ui
+    canvas_paths<S, Msg>(paths, width, height)
+}
+
+/// A window-anchored popup/tooltip.
+pub fn Ui.anchored<S, Msg>(
+    ui: Ui<S, Msg>,
+    move child: Node<S, Msg>,
+    x: f64,
+    y: f64,
+    opts: AnchorOptions = .{},
+) -> Node<S, Msg> {
+    let _ = ui
+    let node = el<S, Msg>("anchored")
+    let out = node
+    out.children.push(move child)
+    out.data = Json.object([
+        ("x", Json.number(x)),
+        ("y", Json.number(y)),
+        ("corner", Json.string(opts.corner.as_str())),
+        ("offsetX", Json.number(opts.offset_x)),
+        ("offsetY", Json.number(opts.offset_y)),
+        ("snap", Json.boolean(opts.snap)),
+        ("priority", Json.number(opts.priority.to_f64())),
+    ])
+    out
+}
+
+/// A child painted at a deferred priority.
+pub fn Ui.deferred<S, Msg>(
+    ui: Ui<S, Msg>,
+    move child: Node<S, Msg>,
+    opts: DeferredOptions = .{},
+) -> Node<S, Msg> {
+    let _ = ui
+    let node = el<S, Msg>("deferred")
+    let out = node
+    out.children.push(move child)
+    out.data = Json.object([
+        ("priority", Json.number(opts.priority.to_f64())),
+    ])
+    out
+}
+
+/// A flexible spacer.
+pub fn Ui.spacer<S, Msg>(ui: Ui<S, Msg>) -> Node<S, Msg> {
+    let _ = ui
+    spacer<S, Msg>()
+}
+
+/// A vertical stack.
+pub fn Ui.column<S, Msg>(ui: Ui<S, Msg>, move children: Vec<Node<S, Msg>>) -> Node<S, Msg> {
+    let _ = ui
+    let base = div<S, Msg>().flex_col()
+    let out = base
+    for child in move children {
+        out.children.push(child)
+    }
+    out
+}
+
+/// A horizontal row.
+pub fn Ui.row<S, Msg>(ui: Ui<S, Msg>, move children: Vec<Node<S, Msg>>) -> Node<S, Msg> {
+    let _ = ui
+    let base = div<S, Msg>().flex_row()
+    let out = base
+    for child in move children {
+        out.children.push(child)
+    }
+    out
+}

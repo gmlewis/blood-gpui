@@ -1,0 +1,413 @@
+/// Typed enumerations for the GPUI option surface.
+namespace gpui
+
+/// The kind of window to open. Mirrors gpui's `WindowKind`.
+@derive(Copy, Eq, Show)
+pub enum WindowKind {
+    Normal,
+    Popup,
+    Floating,
+    Dialog,
+}
+
+/// Serializes to the wire value understood by the shim.
+pub fn WindowKind.as_str(kind: WindowKind) -> str {
+    match kind {
+        .Normal => "normal"
+        .Popup => "popup"
+        .Floating => "floating"
+        .Dialog => "dialog"
+    }
+}
+
+/// Titlebar style. `Hidden` removes the titlebar entirely (custom chrome),
+/// `Transparent` keeps the controls but hides the background (macOS).
+@derive(Copy, Eq, Show)
+pub enum Titlebar {
+    Normal,
+    Transparent,
+    Hidden,
+}
+
+/// Serializes to the wire value understood by the shim.
+pub fn Titlebar.as_str(style: Titlebar) -> str {
+    match style {
+        .Normal => "normal"
+        .Transparent => "transparent"
+        .Hidden => "hidden"
+    }
+}
+
+/// Window background appearance. `Mica` and `MicaAlt` are Windows-only;
+/// `Blurred` blurs whatever is behind the window (macOS).
+@derive(Copy, Eq, Show)
+pub enum WindowBackground {
+    Opaque,
+    Transparent,
+    Blurred,
+    Mica,
+    MicaAlt,
+}
+
+/// Serializes to the wire value understood by the shim.
+pub fn WindowBackground.as_str(style: WindowBackground) -> str {
+    match style {
+        .Opaque => "opaque"
+        .Transparent => "transparent"
+        .Blurred => "blurred"
+        .Mica => "mica"
+        .MicaAlt => "micaAlt"
+    }
+}
+
+/// Client-side vs server-side window decorations (Linux only).
+@derive(Copy, Eq, Show)
+pub enum WindowDecorations {
+    Server,
+    Client,
+}
+
+/// Serializes to the wire value understood by the shim.
+pub fn WindowDecorations.as_str(style: WindowDecorations) -> str {
+    match style {
+        .Server => "server"
+        .Client => "client"
+    }
+}
+
+/// Severity of a native confirmation prompt.
+@derive(Copy, Eq, Show)
+pub enum PromptLevel {
+    Info,
+    Warning,
+    Critical,
+}
+
+/// Serializes to the wire value understood by the shim.
+pub fn PromptLevel.as_str(level: PromptLevel) -> str {
+    match level {
+        .Info => "info"
+        .Warning => "warning"
+        .Critical => "critical"
+    }
+}
+
+/// Named easing curves for animations and `easing_at`.
+@derive(Copy, Eq, Show)
+pub enum Easing {
+    Linear,
+    EaseIn,
+    EaseOut,
+    EaseInOut,
+}
+
+/// Serializes to the wire value understood by the shim.
+pub fn Easing.as_str(easing: Easing) -> str {
+    match easing {
+        .Linear => "linear"
+        .EaseIn => "easeIn"
+        .EaseOut => "easeOut"
+        .EaseInOut => "easeInOut"
+    }
+}
+
+/// Box shadow presets understood by the shim (`shadow`).
+@derive(Copy, Eq, Show)
+pub enum Shadow {
+    Sm,
+    Md,
+    Lg,
+    Xl,
+}
+
+/// Serializes to the wire value understood by the shim.
+pub fn Shadow.as_str(preset: Shadow) -> str {
+    match preset {
+        .Sm => "sm"
+        .Md => "md"
+        .Lg => "lg"
+        .Xl => "xl"
+    }
+}
+
+/// Mouse cursor styles. Mirrors gpui's `CursorStyle`.
+@derive(Copy, Eq, Show)
+pub enum Cursor {
+    Arrow,
+    IBeam,
+    Crosshair,
+    ClosedHand,
+    OpenHand,
+    PointingHand,
+    ResizeLeft,
+    ResizeRight,
+    ResizeLeftRight,
+    ResizeUp,
+    ResizeDown,
+    ResizeUpDown,
+    ResizeUpLeftDownRight,
+    ResizeUpRightDownLeft,
+    ResizeColumn,
+    ResizeRow,
+    IBeamVerticalLayout,
+    OperationNotAllowed,
+    DragLink,
+    DragCopy,
+    ContextualMenu,
+}
+
+/// Serializes to the wire value understood by the shim.
+pub fn Cursor.as_str(cursor: Cursor) -> str {
+    match cursor {
+        .Arrow => "default"
+        .IBeam => "text"
+        .Crosshair => "crosshair"
+        .ClosedHand => "grabbing"
+        .OpenHand => "grab"
+        .PointingHand => "pointer"
+        .ResizeLeft => "resize-left"
+        .ResizeRight => "resize-right"
+        .ResizeLeftRight => "ew-resize"
+        .ResizeUp => "resize-up"
+        .ResizeDown => "resize-down"
+        .ResizeUpDown => "ns-resize"
+        .ResizeUpLeftDownRight => "nwse-resize"
+        .ResizeUpRightDownLeft => "nesw-resize"
+        .ResizeColumn => "col-resize"
+        .ResizeRow => "row-resize"
+        .IBeamVerticalLayout => "ibeam-vertical-layout"
+        .OperationNotAllowed => "not-allowed"
+        .DragLink => "drag-link"
+        .DragCopy => "drag-copy"
+        .ContextualMenu => "context-menu"
+    }
+}
+
+/// Line wrapping for text. Mirrors gpui's `WhiteSpace`.
+@derive(Copy, Eq, Show)
+pub enum WhiteSpace {
+    Normal,
+    Nowrap,
+}
+
+/// Serializes to the wire value understood by the shim.
+pub fn WhiteSpace.as_str(ws: WhiteSpace) -> str {
+    match ws {
+        .Normal => "normal"
+        .Nowrap => "nowrap"
+    }
+}
+
+/// Text alignment.
+@derive(Copy, Eq, Show)
+pub enum TextAlign {
+    Left,
+    Center,
+    Right,
+}
+
+/// Serializes to the wire value understood by the shim.
+pub fn TextAlign.as_str(align: TextAlign) -> str {
+    match align {
+        .Left => "left"
+        .Center => "center"
+        .Right => "right"
+    }
+}
+
+/// Cross-axis item alignment. Mirrors gpui's `AlignItems`.
+@derive(Copy, Eq, Show)
+pub enum AlignItems {
+    Start,
+    End,
+    FlexStart,
+    FlexEnd,
+    Center,
+    Baseline,
+    Stretch,
+}
+
+/// Serializes to the wire value understood by the shim.
+pub fn AlignItems.as_str(align: AlignItems) -> str {
+    match align {
+        .Start => "start"
+        .End => "end"
+        .FlexStart => "flex-start"
+        .FlexEnd => "flex-end"
+        .Center => "center"
+        .Baseline => "baseline"
+        .Stretch => "stretch"
+    }
+}
+
+/// Main-axis content distribution. Mirrors gpui's `AlignContent`.
+@derive(Copy, Eq, Show)
+pub enum AlignContent {
+    Start,
+    End,
+    FlexStart,
+    FlexEnd,
+    Center,
+    Stretch,
+    SpaceBetween,
+    SpaceAround,
+    SpaceEvenly,
+}
+
+/// Serializes to the wire value understood by the shim.
+pub fn AlignContent.as_str(align: AlignContent) -> str {
+    match align {
+        .Start => "start"
+        .End => "end"
+        .FlexStart => "flex-start"
+        .FlexEnd => "flex-end"
+        .Center => "center"
+        .Stretch => "stretch"
+        .SpaceBetween => "space-between"
+        .SpaceAround => "space-around"
+        .SpaceEvenly => "space-evenly"
+    }
+}
+
+/// Image scaling for `object_fit`. Mirrors gpui's `ObjectFit`.
+@derive(Copy, Eq, Show)
+pub enum ObjectFit {
+    Fill,
+    Contain,
+    Cover,
+    ScaleDown,
+    None_,
+}
+
+/// Serializes to the wire value understood by the shim.
+pub fn ObjectFit.as_str(fit: ObjectFit) -> str {
+    match fit {
+        .Fill => "fill"
+        .Contain => "contain"
+        .Cover => "cover"
+        .ScaleDown => "scale-down"
+        .None_ => "none"
+    }
+}
+
+/// Which mouse events `Node.on_mouse_window` should observe window-wide.
+@derive(Copy, Eq, Show)
+pub enum MouseWindowKind {
+    MouseMove,
+    MouseDown,
+    MouseUp,
+}
+
+/// Serializes to the wire value understood by the shim.
+pub fn MouseWindowKind.as_str(kind: MouseWindowKind) -> str {
+    match kind {
+        .MouseMove => "mouseMove"
+        .MouseDown => "mouseDown"
+        .MouseUp => "mouseUp"
+    }
+}
+
+/// Corner for `anchored` popups.
+@derive(Copy, Eq, Show)
+pub enum Anchor {
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+/// Serializes to the wire value understood by the shim.
+pub fn Anchor.as_str(anchor: Anchor) -> str {
+    match anchor {
+        .TopLeft => "topLeft"
+        .TopRight => "topRight"
+        .BottomLeft => "bottomLeft"
+        .BottomRight => "bottomRight"
+    }
+}
+
+/// Color space for gradients.
+@derive(Copy, Eq, Show)
+pub enum ColorSpace {
+    Srgb,
+    Oklab,
+}
+
+/// Serializes to the wire value understood by the shim.
+pub fn ColorSpace.as_str(space: ColorSpace) -> str {
+    match space {
+        .Srgb => "srgb"
+        .Oklab => "oklab"
+    }
+}
+
+/// Lifecycle state of a named animation clock.
+pub enum AnimationStateKind {
+    Idle,
+    Running,
+    Paused,
+    Stopped,
+    Done,
+    /// The shim reported a state this binding does not know about.
+    Unknown(str),
+}
+
+/// The state of an animation clock: eased phase, raw phase and lifecycle.
+pub struct AnimationState {
+    /// Eased phase in 0..1.
+    pub phase: f64,
+    /// Raw (uneased) phase in 0..1.
+    pub raw: f64,
+    /// Lifecycle state of the clock.
+    pub state: AnimationStateKind,
+    /// True while the clock is running (not paused, stopped or finished).
+    pub running: bool,
+}
+
+/// Parses the JSON document returned by the shim's `gpui_animation_state`.
+pub fn AnimationState.from_json(json: Json) -> AnimationState {
+    let kind = match json.field("state") {
+        .Some(s) => match s.as_str() {
+            "running" => AnimationStateKind.Running
+            "paused" => AnimationStateKind.Paused
+            "stopped" => AnimationStateKind.Stopped
+            "done" => AnimationStateKind.Done
+            "idle" => AnimationStateKind.Idle
+            other => AnimationStateKind.Unknown(other.clone())
+        }
+        .None => AnimationStateKind.Idle
+    }
+    AnimationState {
+        phase: (json.field("phase") ?? Json.null()).as_f64()
+        raw: (json.field("raw") ?? Json.null()).as_f64()
+        state: kind
+        running: (json.field("running") ?? Json.null()).as_bool()
+    }
+}
+
+/// Edges of a window that can be used to initiate a resize drag.
+@derive(Copy, Eq, Show)
+pub enum ResizeEdge {
+    Top,
+    TopRight,
+    Right,
+    BottomRight,
+    Bottom,
+    BottomLeft,
+    Left,
+    TopLeft,
+}
+
+/// Numeric code understood by the shim (`gpui_start_window_resize`).
+pub fn ResizeEdge.as_i32(edge: ResizeEdge) -> i32 {
+    match edge {
+        .Top => 0i32
+        .TopRight => 1i32
+        .Right => 2i32
+        .BottomRight => 3i32
+        .Bottom => 4i32
+        .BottomLeft => 5i32
+        .Left => 6i32
+        .TopLeft => 7i32
+    }
+}

@@ -1,0 +1,112 @@
+/// Tests that exercise the linked native shim without opening a window.
+namespace gpui.native_tests
+
+@tag("slow")
+test "shim reports its ABI and gpui versions" {
+    provide { gpui.Shim } {
+        assert gpui.abi_version() == 1i32
+        assert gpui.gpui_version() == "0.3.0"
+        assert gpui.get_version() == "0.1.0"
+    }
+}
+
+@tag("slow")
+test "easing_at evaluates all named curves without a clock" {
+    provide { gpui.Shim } {
+        assert gpui.easing_at(.Linear, 0.5) == 0.5
+        let ease_in = gpui.easing_at(.EaseIn, 0.5)
+        let ease_out = gpui.easing_at(.EaseOut, 0.5)
+        let ease_in_out = gpui.easing_at(.EaseInOut, 0.5)
+        assert ease_in < 0.5
+        assert ease_out > 0.5
+        assert ease_in_out > 0.4 && ease_in_out < 0.6
+        assert gpui.easing_at(.Linear, 0.0) == 0.0
+        assert gpui.easing_at(.Linear, 1.0) == 1.0
+    }
+}
+
+@tag("slow")
+test "capture_window_png reports an error when no window is open" {
+    provide { gpui.Shim } {
+        match gpui.capture_window_png("gpui-capture-no-window.png") {
+            .Err(message) => assert message.len() > 0u64
+            .Ok(_) => assert false
+        }
+    }
+}
+
+@tag("slow")
+test "state getters default cleanly outside a window" {
+    provide { gpui.Shim } {
+        assert gpui.window_id() == 0i64
+        assert gpui.window_tag() == ""
+        assert gpui.focused_id() == ""
+        assert gpui.read_clipboard() == ""
+        assert gpui.animation_phase(99i64) == 0.0
+        let anim = gpui.animation_state(99i64)
+        assert anim.phase == 0.0 && anim.raw == 0.0 && !anim.running && anim.state is .Idle
+        assert gpui.scroll_offset("missing") == (0.0, 0.0)
+        let extent = gpui.scroll_extent("missing")
+        assert extent.max_x == 0.0 && extent.max_y == 0.0 && extent.content_width == 0.0
+        let bounds = gpui.node_bounds("missing")
+        assert bounds.x == 0.0 && bounds.width == 0.0 && bounds.height == 0.0
+        assert gpui.list_offset("missing") == (0i64, 0.0)
+        assert gpui.displays().len() == 0u64
+        assert gpui.primary_display() is .None
+        let info = gpui.window_info()
+        assert info.id == 0i64 && info.scale == 1.0 && info.tag == "" && !info.active
+        let (x, y, w, h) = gpui.window_bounds()
+        assert x == 0.0 && y == 0.0 && w == 0.0 && h == 0.0
+    }
+}
+
+@tag("slow")
+test "queued window commands are accepted outside a running app" {
+    provide { gpui.Shim } {
+        gpui.set_title("title")
+        gpui.minimize()
+        gpui.toggle_fullscreen()
+        gpui.set_fullscreen(true)
+        gpui.set_minimized(false)
+        gpui.set_maximized(false)
+        gpui.resize_window(640, 480)
+        gpui.set_bounds(0.0, 0.0, 640.0, 480.0)
+        gpui.activate_window()
+        gpui.zoom_window()
+        gpui.set_close_veto(true)
+        gpui.set_close_veto(false)
+        gpui.start_window_move()
+        gpui.start_window_resize(.BottomRight)
+        gpui.set_window_edited(true)
+        gpui.after(100u64, 1i64)
+        gpui.tick(2i64, 100i64)
+        gpui.tick_stop(2i64)
+        gpui.delay(3i64, 100i64)
+        gpui.delay_cancel(3i64)
+        gpui.animation(4i64, 100i64, .EaseOut)
+        gpui.animation_pause(4i64)
+        gpui.animation_resume(4i64)
+        gpui.animation_stop(4i64)
+        gpui.bind_keys("cmd-s=save")
+        gpui.bind_keys_scoped("AlphaKeys", "cmd-shift-k=alpha")
+        gpui.write_clipboard("hello")
+        gpui.request_clipboard()
+        gpui.focus("none")
+        gpui.focus_next()
+        gpui.focus_previous()
+        gpui.blur()
+        gpui.scroll_to("none", 0.0, 0.0)
+        gpui.scroll_to_index("rows", 0i64)
+        gpui.editor_undo("notes")
+        gpui.editor_redo("notes")
+        gpui.set_menus([gpui.menu("File", [gpui.menu_action("Quit", 0)])])
+        gpui.prompt(.Info, "Hello", "", ["OK"], 1i64)
+        gpui.open_paths(request_id: 1i64, prompt: "Pick")
+        gpui.new_path(request_id: 2i64, suggested_name: "notes.txt")
+        gpui.open_window(gpui.RunOptions.new().title("Other").size(320, 240).tag("other"))
+        gpui.close_window_id(0i64)
+        gpui.close_window()
+        gpui.quit()
+        assert true
+    }
+}

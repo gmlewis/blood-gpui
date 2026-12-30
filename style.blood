@@ -1,0 +1,656 @@
+/// GPUI style values, serialized as JSON for the native shim.
+namespace gpui
+
+/// Options for `pattern_slash`.
+@derive(Copy)
+pub struct SlashOptions {
+    pub width: f64 = 1.0
+    pub interval: f64 = 6.0
+}
+
+/// Options for `underline_style`.
+pub struct UnderlineOptions {
+    pub color: str = ""
+    pub thickness: f64 = 0.0
+    pub wavy: bool = false
+}
+
+/// Options for `strikethrough_style`.
+pub struct StrikeOptions {
+    pub color: str = ""
+    pub thickness: f64 = 0.0
+}
+
+/// Options for `bg_gradient`.
+@derive(Copy)
+pub struct GradientOptions {
+    pub color_space: ColorSpace = .Srgb
+}
+
+/// Options for a boolean toggle with a `true` default.
+@derive(Copy)
+pub struct ToggleOptions {
+    pub value: bool = true
+}
+
+/// A set of GPUI style properties.
+pub struct Style {
+    priv props: Map<str, Json>
+    priv hover: Map<str, Json>
+    priv active: Map<str, Json>
+    priv focus: Map<str, Json>
+    priv focus_visible: Map<str, Json>
+}
+
+/// An empty style.
+pub fn Style.new() -> Style {
+    Style {
+        props: Map.new<str, Json>()
+        hover: Map.new<str, Json>()
+        active: Map.new<str, Json>()
+        focus: Map.new<str, Json>()
+        focus_visible: Map.new<str, Json>()
+    }
+}
+
+/// Sets one raw property.
+pub fn Style.set(mut s: Style, key: str, move value: Json) {
+    s.props.insert(key.clone(), move value)
+}
+
+/// Sets a pixel value.
+pub fn Style.px(mut s: Style, key: str, value: i64) {
+    s.set(key, Json.number(value.to_f64()))
+}
+
+/// Sets a floating-point value.
+pub fn Style.num(mut s: Style, key: str, value: f64) {
+    s.set(key, Json.number(value))
+}
+
+/// Sets a string value.
+pub fn Style.text(mut s: Style, key: str, value: str) {
+    s.set(key, Json.string(value))
+}
+
+/// Sets a percentage dimension.
+pub fn Style.percent(mut s: Style, key: str, value: f64) {
+    s.text(key, "${value}%")
+}
+
+/// Sets a boolean property.
+pub fn Style.set_bool(mut s: Style, key: str, value: bool) {
+    s.set(key, Json.boolean(value))
+}
+
+/// Pads every side.
+pub fn Style.padding(mut s: Style, value: i64) { s.px("padding", value) }
+
+/// Pads the horizontal axis.
+pub fn Style.padding_x(mut s: Style, value: i64) { s.px("paddingX", value) }
+
+/// Pads the vertical axis.
+pub fn Style.padding_y(mut s: Style, value: i64) { s.px("paddingY", value) }
+
+/// Pads the top.
+pub fn Style.padding_top(mut s: Style, value: i64) { s.px("paddingTop", value) }
+
+/// Pads the right.
+pub fn Style.padding_right(mut s: Style, value: i64) { s.px("paddingRight", value) }
+
+/// Pads the bottom.
+pub fn Style.padding_bottom(mut s: Style, value: i64) { s.px("paddingBottom", value) }
+
+/// Pads the left.
+pub fn Style.padding_left(mut s: Style, value: i64) { s.px("paddingLeft", value) }
+
+/// Margins every side.
+pub fn Style.margin(mut s: Style, value: i64) { s.px("margin", value) }
+
+/// Margins the horizontal axis.
+pub fn Style.margin_x(mut s: Style, value: i64) { s.px("marginX", value) }
+
+/// Margins the vertical axis.
+pub fn Style.margin_y(mut s: Style, value: i64) { s.px("marginY", value) }
+
+/// Margins the top.
+pub fn Style.margin_top(mut s: Style, value: i64) { s.px("marginTop", value) }
+
+/// Margins the bottom.
+pub fn Style.margin_bottom(mut s: Style, value: i64) { s.px("marginBottom", value) }
+
+/// Right margin.
+pub fn Style.margin_right(mut s: Style, value: i64) { s.px("marginRight", value) }
+
+/// Left margin.
+pub fn Style.margin_left(mut s: Style, value: i64) { s.px("marginLeft", value) }
+
+/// Sets the child gap.
+pub fn Style.gap(mut s: Style, value: i64) { s.px("gap", value) }
+
+/// Sets the row gap.
+pub fn Style.row_gap(mut s: Style, value: i64) { s.px("rowGap", value) }
+
+/// Sets the column gap.
+pub fn Style.column_gap(mut s: Style, value: i64) { s.px("columnGap", value) }
+
+/// Sets the width in pixels.
+pub fn Style.width(mut s: Style, value: i64) { s.px("width", value) }
+
+/// Sets the height in pixels.
+pub fn Style.height(mut s: Style, value: i64) { s.px("height", value) }
+
+/// Sets a percentage width.
+pub fn Style.width_percent(mut s: Style, value: f64) { s.percent("width", value) }
+
+/// Sets a percentage height.
+pub fn Style.height_percent(mut s: Style, value: f64) { s.percent("height", value) }
+
+/// Full width.
+pub fn Style.width_full(mut s: Style) { s.text("width", "100%") }
+
+/// Full height.
+pub fn Style.height_full(mut s: Style) { s.text("height", "100%") }
+
+/// A minimum width.
+pub fn Style.min_width(mut s: Style, value: i64) { s.px("minWidth", value) }
+
+/// A minimum height.
+pub fn Style.min_height(mut s: Style, value: i64) { s.px("minHeight", value) }
+
+/// A maximum width.
+pub fn Style.max_width(mut s: Style, value: i64) { s.px("maxWidth", value) }
+
+/// A maximum height.
+pub fn Style.max_height(mut s: Style, value: i64) { s.px("maxHeight", value) }
+
+/// Flex grow.
+pub fn Style.flex_grow(mut s: Style, value: f64) { s.num("flexGrow", value) }
+
+/// Flex shrink.
+pub fn Style.flex_shrink(mut s: Style, value: f64) { s.num("flexShrink", value) }
+
+/// Flex basis in pixels.
+pub fn Style.flex_basis(mut s: Style, value: i64) { s.px("flexBasis", value) }
+
+/// A horizontal flex row.
+pub fn Style.flex_row(mut s: Style) {
+    s.text("display", "flex")
+    s.text("flexDirection", "row")
+}
+
+/// A vertical flex column.
+pub fn Style.flex_col(mut s: Style) {
+    s.text("display", "flex")
+    s.text("flexDirection", "column")
+}
+
+/// Wraps flex children onto new lines.
+pub fn Style.flex_wrap(mut s: Style) { s.text("flexWrap", "wrap") }
+
+/// Wraps flex children in reverse order.
+pub fn Style.flex_wrap_reverse(mut s: Style) { s.text("flexWrap", "wrap-reverse") }
+
+/// Lays children out in a row, right to left.
+pub fn Style.flex_row_reverse(mut s: Style) { s.text("flexDirection", "row-reverse") }
+
+/// Lays children out in a column, bottom to top.
+pub fn Style.flex_col_reverse(mut s: Style) { s.text("flexDirection", "column-reverse") }
+
+/// A CSS grid with this many columns.
+pub fn Style.grid(mut s: Style, columns: i64) {
+    s.text("display", "grid")
+    s.num("gridCols", columns.to_f64())
+}
+
+/// Aligns this element inside its parent on the cross axis.
+pub fn Style.align_self(mut s: Style, value: AlignItems) { s.text("alignSelf", value.as_str()) }
+
+/// Aligns all children on the cross axis.
+pub fn Style.align_items(mut s: Style, value: AlignItems) { s.text("alignItems", value.as_str()) }
+
+/// Aligns children on their text baseline.
+pub fn Style.items_baseline(mut s: Style) { s.text("alignItems", "baseline") }
+
+/// Distributes children along the cross axis of a multi-line container.
+pub fn Style.align_content(mut s: Style, value: AlignContent) { s.text("alignContent", value.as_str()) }
+
+/// Sets how space is distributed along the main axis.
+pub fn Style.justify_content(mut s: Style, value: AlignContent) { s.text("justifyContent", value.as_str()) }
+
+/// Preferred aspect ratio (width / height).
+pub fn Style.aspect_ratio(mut s: Style, value: f64) { s.num("aspectRatio", value) }
+
+/// A 1:1 aspect ratio.
+pub fn Style.aspect_square(mut s: Style) { s.num("aspectRatio", 1.0) }
+
+/// Centers children on the cross axis.
+pub fn Style.items_center(mut s: Style) { s.text("alignItems", "center") }
+
+/// Aligns children to the start.
+pub fn Style.items_start(mut s: Style) { s.text("alignItems", "start") }
+
+/// Aligns children to the end.
+pub fn Style.items_end(mut s: Style) { s.text("alignItems", "end") }
+
+/// Stretches children across the cross axis.
+pub fn Style.items_stretch(mut s: Style) { s.text("alignItems", "stretch") }
+
+/// Centers children on the main axis.
+pub fn Style.justify_center(mut s: Style) { s.text("justifyContent", "center") }
+
+/// Packs children at the start.
+pub fn Style.justify_start(mut s: Style) { s.text("justifyContent", "start") }
+
+/// Packs children at the end.
+pub fn Style.justify_end(mut s: Style) { s.text("justifyContent", "end") }
+
+/// Spreads children between the ends.
+pub fn Style.justify_between(mut s: Style) { s.text("justifyContent", "between") }
+
+/// Centers children with equal space around them.
+pub fn Style.justify_around(mut s: Style) { s.text("justifyContent", "around") }
+
+/// Distributes children with strictly equal spacing.
+pub fn Style.justify_evenly(mut s: Style) { s.text("justifyContent", "evenly") }
+
+/// Background color.
+pub fn Style.bg(mut s: Style, color: str) { s.text("backgroundColor", color) }
+
+/// Text color.
+pub fn Style.color(mut s: Style, color: str) { s.text("color", color) }
+
+/// Border width and color.
+pub fn Style.border(mut s: Style, width: i64, color: str) {
+    s.px("borderWidth", width)
+    s.text("borderColor", color)
+    s.text("borderStyle", "solid")
+}
+
+/// A dashed border.
+pub fn Style.border_dashed(mut s: Style) { s.text("borderStyle", "dashed") }
+
+/// Sets the border color without touching the width.
+pub fn Style.border_color(mut s: Style, color: str) { s.text("borderColor", color) }
+
+/// Corner radius.
+pub fn Style.rounded(mut s: Style, radius: i64) { s.px("borderRadius", radius) }
+
+/// Individual corner radii, clockwise from the top left.
+pub fn Style.rounded_corners(
+    mut s: Style,
+    top_left: i64,
+    top_right: i64,
+    bottom_right: i64,
+    bottom_left: i64,
+) {
+    s.px("borderTopLeftRadius", top_left)
+    s.px("borderTopRightRadius", top_right)
+    s.px("borderBottomRightRadius", bottom_right)
+    s.px("borderBottomLeftRadius", bottom_left)
+}
+
+/// Grid rows.
+pub fn Style.grid_rows(mut s: Style, rows: i64) {
+    s.text("display", "grid")
+    s.num("gridRows", rows.to_f64())
+}
+
+/// Cells spanned in a grid.
+pub fn Style.col_span(mut s: Style, span: i64) { s.num("colSpan", span.to_f64()) }
+
+/// Rows spanned in a grid.
+pub fn Style.row_span(mut s: Style, span: i64) { s.num("rowSpan", span.to_f64()) }
+
+/// Places the item starting at this 1-based column line (grid).
+pub fn Style.col_start(mut s: Style, line: i64) { s.px("colStart", line) }
+
+/// Places the item starting at this 1-based row line (grid).
+pub fn Style.row_start(mut s: Style, line: i64) { s.px("rowStart", line) }
+
+/// A diagonal slash pattern background.
+pub fn Style.pattern_slash(mut s: Style, color: str, opts: SlashOptions = .{}) {
+    s.set(
+        "patternSlash",
+        Json.object([
+            ("color", Json.string(color)),
+            ("width", Json.number(opts.width)),
+            ("interval", Json.number(opts.interval)),
+        ]),
+    )
+}
+
+/// A shadow preset.
+pub fn Style.shadow(mut s: Style, preset: Shadow) { s.text("shadow", preset.as_str()) }
+
+/// Opacity.
+pub fn Style.opacity(mut s: Style, value: f64) { s.num("opacity", value) }
+
+/// Vertical scrolling.
+pub fn Style.overflow_y_scroll(mut s: Style) { s.text("overflowY", "scroll") }
+
+/// Horizontal scrolling.
+pub fn Style.overflow_x_scroll(mut s: Style) { s.text("overflowX", "scroll") }
+
+/// Clips overflow.
+pub fn Style.overflow_hidden(mut s: Style) { s.text("overflow", "hidden") }
+
+/// Clips overflowing content without a scroll container.
+pub fn Style.overflow_clip(mut s: Style) { s.text("overflow", "clip") }
+
+/// Absolute positioning.
+pub fn Style.absolute(mut s: Style) { s.text("position", "absolute") }
+
+/// Relative positioning.
+pub fn Style.relative(mut s: Style) { s.text("position", "relative") }
+
+/// Sets `top`.
+pub fn Style.top(mut s: Style, value: i64) { s.px("top", value) }
+
+/// Sets `right`.
+pub fn Style.right(mut s: Style, value: i64) { s.px("right", value) }
+
+/// Sets `bottom`.
+pub fn Style.bottom(mut s: Style, value: i64) { s.px("bottom", value) }
+
+/// Sets `left`.
+pub fn Style.left(mut s: Style, value: i64) { s.px("left", value) }
+
+/// Font size.
+pub fn Style.font_size(mut s: Style, value: i64) { s.px("fontSize", value) }
+
+/// Font weight.
+pub fn Style.font_weight(mut s: Style, value: i64) { s.px("fontWeight", value) }
+
+/// Line height.
+pub fn Style.line_height(mut s: Style, value: i64) { s.px("lineHeight", value) }
+
+/// Centers text.
+pub fn Style.text_center(mut s: Style) { s.text("textAlign", "center") }
+
+/// Right-aligns text.
+pub fn Style.text_right(mut s: Style) { s.text("textAlign", "right") }
+
+/// Left-aligns text.
+pub fn Style.text_left(mut s: Style) { s.text("textAlign", "left") }
+
+/// Aligns text with an explicit alignment.
+pub fn Style.text_align(mut s: Style, align: TextAlign) { s.text("textAlign", align.as_str()) }
+
+/// Highlights the text with a background color.
+pub fn Style.text_background(mut s: Style, color: str) { s.text("textBackground", color) }
+
+/// Truncates text with an ellipsis.
+pub fn Style.ellipsis(mut s: Style) { s.set("textEllipsis", Json.boolean(true)) }
+
+/// Truncates the start of the text with an ellipsis.
+pub fn Style.ellipsis_start(mut s: Style) { s.text("textOverflow", "start") }
+
+/// Truncates the middle of the text with an ellipsis.
+pub fn Style.ellipsis_middle(mut s: Style) { s.text("textOverflow", "middle") }
+
+/// Truncates overflowing text with an ellipsis.
+pub fn Style.text_overflow_truncate(mut s: Style) { s.text("textOverflow", "truncate") }
+
+/// A pointing-hand cursor.
+pub fn Style.cursor_pointer(mut s: Style) { s.text("cursor", "pointer") }
+
+/// Sets the cursor shown while hovering this node.
+pub fn Style.cursor(mut s: Style, kind: Cursor) { s.text("cursor", kind.as_str()) }
+
+/// Background on hover.
+pub fn Style.hover_bg(mut s: Style, color: str) { s.text("hoverBackground", color) }
+
+/// Text color on hover.
+pub fn Style.hover_color(mut s: Style, color: str) { s.text("hoverColor", color) }
+
+/// Background while pressed.
+pub fn Style.active_bg(mut s: Style, color: str) { s.text("activeBackground", color) }
+
+/// Marks the element focusable.
+pub fn Style.focusable(mut s: Style, value: bool) { s.set_bool("focusable", value) }
+
+/// Sets the element's position in the tab order.
+pub fn Style.tab_index(mut s: Style, value: i64) { s.px("tabIndex", value) }
+
+/// Includes the element in tab navigation.
+pub fn Style.tab_stop(mut s: Style, value: bool) { s.set_bool("tabStop", value) }
+
+/// A border drawn while the element has keyboard focus.
+pub fn Style.focus_ring(mut s: Style, color: str, width: i64) {
+    s.text("focusRingColor", color)
+    s.px("focusRingWidth", width)
+}
+
+/// A font family name.
+pub fn Style.font_family(mut s: Style, name: str) { s.text("fontFamily", name) }
+
+/// Italic text.
+pub fn Style.italic(mut s: Style) { s.set_bool("italic", true) }
+
+/// Underlined text.
+pub fn Style.underline(mut s: Style) { s.set_bool("underline", true) }
+
+/// Underline color, thickness and style.
+pub fn Style.underline_style(mut s: Style, opts: UnderlineOptions = .{}) {
+    if opts.color != "" { s.text("underlineColor", opts.color) }
+    if opts.thickness > 0.0 { s.num("underlineThickness", opts.thickness) }
+    if opts.wavy { s.set_bool("underlineWavy", true) }
+}
+
+/// Struck-through text.
+pub fn Style.strikethrough(mut s: Style) { s.set_bool("strikethrough", true) }
+
+/// Strikethrough color and thickness.
+pub fn Style.strikethrough_style(mut s: Style, opts: StrikeOptions = .{}) {
+    if opts.color != "" { s.text("strikethroughColor", opts.color) }
+    if opts.thickness > 0.0 { s.num("strikethroughThickness", opts.thickness) }
+}
+
+/// `normal` wraps, `nowrap` keeps one line.
+pub fn Style.white_space(mut s: Style, value: WhiteSpace) { s.text("whiteSpace", value.as_str()) }
+
+/// Adds one property to a nested `hoverStyle` object.
+pub fn Style.hover_style(mut s: Style, key: str, move value: Json) {
+    s.hover.insert(key.clone(), move value)
+}
+
+/// Adds one property to a nested `activeStyle` object.
+pub fn Style.active_style(mut s: Style, key: str, move value: Json) {
+    s.active.insert(key.clone(), move value)
+}
+
+/// Adds one property to a nested `focusStyle` object.
+pub fn Style.focus_style(mut s: Style, key: str, move value: Json) {
+    s.focus.insert(key.clone(), move value)
+}
+
+/// Adds one property to the `focusVisibleStyle` refinement.
+pub fn Style.focus_visible_style(mut s: Style, key: str, move value: Json) {
+    s.focus_visible.insert(key.clone(), move value)
+}
+
+/// Truncates text after `lines` lines.
+pub fn Style.line_clamp(mut s: Style, lines: i64) { s.px("lineClamp", lines) }
+
+/// Turns off OpenType `calt` ligatures for the text.
+pub fn Style.disable_ligatures(mut s: Style) { s.set_bool("disableLigatures", true) }
+
+/// A per-side border width.
+pub fn Style.border_top(mut s: Style, width: i64) { s.px("borderTopWidth", width) }
+
+/// A per-side border width.
+pub fn Style.border_right(mut s: Style, width: i64) { s.px("borderRightWidth", width) }
+
+/// A per-side border width.
+pub fn Style.border_bottom(mut s: Style, width: i64) { s.px("borderBottomWidth", width) }
+
+/// A per-side border width.
+pub fn Style.border_left(mut s: Style, width: i64) { s.px("borderLeftWidth", width) }
+
+/// A two-stop linear gradient background in degrees.
+pub fn Style.bg_gradient(
+    mut s: Style,
+    angle: f64,
+    from_color: str,
+    to_color: str,
+    opts: GradientOptions = .{},
+) {
+    s.set(
+        "backgroundGradient",
+        Json.object([
+            ("angle", Json.number(angle)),
+            ("colorSpace", Json.string(opts.color_space.as_str())),
+            (
+                "stops",
+                Json.array([
+                    Json.object([
+                        ("color", Json.string(from_color)),
+                        ("position", Json.number(0.0)),
+                    ]),
+                    Json.object([
+                        ("color", Json.string(to_color)),
+                        ("position", Json.number(1.0)),
+                    ]),
+                ]),
+            ),
+        ]),
+    )
+}
+
+/// Fades/scales opacity from `from` to `to` once over `duration_ms`.
+pub fn Style.animate_opacity(
+    mut s: Style,
+    from: f64,
+    to: f64,
+    duration_ms: i64,
+    easing: Easing,
+) {
+    s.set(
+        "animation",
+        Json.object([
+            ("fromOpacity", Json.number(from)),
+            ("toOpacity", Json.number(to)),
+            ("durationMs", Json.number(duration_ms.to_f64())),
+            ("easing", Json.string(easing.as_str())),
+            ("pulse", Json.boolean(false)),
+        ]),
+    )
+}
+
+/// Pulses opacity between `from` and `to`, looping over `duration_ms`.
+pub fn Style.pulse_opacity(
+    mut s: Style,
+    from: f64,
+    to: f64,
+    duration_ms: i64,
+    easing: Easing,
+) {
+    s.set(
+        "animation",
+        Json.object([
+            ("fromOpacity", Json.number(from)),
+            ("toOpacity", Json.number(to)),
+            ("durationMs", Json.number(duration_ms.to_f64())),
+            ("easing", Json.string(easing.as_str())),
+            ("pulse", Json.boolean(true)),
+        ]),
+    )
+}
+
+priv fn map_to_json(m: Map<str, Json>) -> Json {
+    let entries: Vec<(str, Json)> = []
+    for k in m.keys_view() {
+        entries.push((k.clone(), m.get_cloned(k).clone() ?? Json.Null))
+    }
+    Json.Obj(move entries)
+}
+
+/// Serializes the style for the native shim.
+pub fn Style.to_json(s: Style) -> Json {
+    let entries: Vec<(str, Json)> = []
+    for k in s.props.keys_view() {
+        entries.push((k.clone(), s.props.get_cloned(k) ?? Json.Null))
+    }
+    if !s.hover.is_empty() { entries.push(("hoverStyle", map_to_json(s.hover))) }
+    if !s.active.is_empty() { entries.push(("activeStyle", map_to_json(s.active))) }
+    if !s.focus.is_empty() { entries.push(("focusStyle", map_to_json(s.focus))) }
+    if !s.focus_visible.is_empty() {
+        entries.push(("focusVisibleStyle", map_to_json(s.focus_visible)))
+    }
+    Json.Obj(move entries)
+}
+
+/// Hides the node entirely, including its layout space.
+pub fn Style.display_none(mut s: Style) { s.text("display", "none") }
+
+/// Lays the node out as a block box.
+pub fn Style.display_block(mut s: Style) { s.text("display", "block") }
+
+/// Lays the node out as a flex container.
+pub fn Style.display_flex(mut s: Style) { s.text("display", "flex") }
+
+/// Lays the node out as a grid container.
+pub fn Style.display_grid(mut s: Style) { s.text("display", "grid") }
+
+/// Invisible but still occupies layout space (gpui `visibility`).
+pub fn Style.visibility_hidden(mut s: Style) { s.text("visibility", "hidden") }
+
+/// Restores visibility after `visibility_hidden`.
+pub fn Style.visibility_visible(mut s: Style) { s.text("visibility", "visible") }
+
+/// Width reserved for scrollbars on scroll containers, in pixels.
+pub fn Style.scrollbar_width(mut s: Style, width: i64) { s.px("scrollbarWidth", width) }
+
+/// Restricts scrolling to the axis of the initiating gesture.
+pub fn Style.restrict_scroll_to_axis(mut s: Style, value: bool) {
+    s.set_bool("restrictScrollToAxis", value)
+}
+
+/// Allows simultaneous horizontal and vertical scrolling.
+pub fn Style.allow_concurrent_scroll(mut s: Style, value: bool) {
+    s.set_bool("allowConcurrentScroll", value)
+}
+
+/// How an image is fitted inside its box.
+pub fn Style.object_fit(mut s: Style, fit: ObjectFit) { s.text("objectFit", fit.as_str()) }
+
+/// Renders an image in grayscale.
+pub fn Style.grayscale(mut s: Style, value: bool) { s.set_bool("grayscale", value) }
+
+/// Every style key understood by the native shim.
+pub fn Style.known_keys() -> Vec<str> {
+    [
+        "display", "visibility", "flexDirection", "flexWrap", "flexGrow", "flexShrink",
+        "flexBasis", "gap", "rowGap", "columnGap", "justifyContent", "alignItems", "alignSelf",
+        "alignContent", "position", "top", "right", "bottom", "left", "width", "height",
+        "minWidth", "minHeight", "maxWidth", "maxHeight", "aspectRatio", "gridCols",
+        "gridRows", "colSpan", "rowSpan", "colStart", "rowStart", "padding", "paddingX",
+        "paddingY", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "margin",
+        "marginX", "marginY", "marginTop", "marginRight", "marginBottom", "marginLeft",
+        "backgroundColor", "backgroundGradient", "patternSlash", "color", "textBackground",
+        "borderColor", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth",
+        "borderLeftWidth", "borderStyle", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius",
+        "borderBottomRightRadius", "borderBottomLeftRadius", "shadow", "opacity", "scrollbarWidth",
+        "allowConcurrentScroll", "restrictScrollToAxis", "overflow", "overflowX", "overflowY",
+        "cursor", "fontSize", "lineHeight", "fontWeight", "fontFamily", "italic", "underline",
+        "underlineColor", "underlineThickness", "underlineWavy", "strikethrough", "strikethroughColor",
+        "strikethroughThickness", "whiteSpace", "lineClamp", "disableLigatures", "textAlign",
+        "textEllipsis", "textOverflow", "focusable", "tabIndex", "tabStop", "focusRingColor",
+        "focusRingWidth", "keyContext", "hoverBackground", "hoverColor", "hoverStyle",
+        "activeBackground", "activeStyle", "focusStyle", "focusVisibleStyle", "animation",
+        "objectFit", "grayscale",
+    ]
+}
+
+/// Returns the keys set on this style that the native shim does not understand.
+pub fn Style.unknown_keys(s: Style) -> Vec<str> {
+    let known = Style.known_keys()
+    let unknown: Vec<str> = []
+    for key in s.props.keys_view() {
+        if !known.contains(key) {
+            unknown.push(key.clone())
+        }
+    }
+    unknown
+}

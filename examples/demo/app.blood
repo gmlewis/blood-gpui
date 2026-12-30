@@ -1,0 +1,1101 @@
+/// Demo state and update logic.
+namespace gpui.demo
+
+/// Theme colors.
+pub struct Palette {
+    pub surface: str
+    pub raised: str
+    pub sunken: str
+    pub ink: str
+    pub dim: str
+    pub faint: str
+    pub line: str
+    pub accent: str
+    pub accent_ink: str
+    pub success: str
+    pub warning: str
+    pub danger: str
+}
+
+/// One todo row.
+pub struct Todo {
+    pub title: str
+    pub done: bool
+}
+
+/// Messages emitted by demo widgets.
+pub enum Msg {
+    Tab(i64)
+    CounterInc
+    CounterDec
+    CounterReset
+    ToggleTimer
+    Lap
+    ResetTimer
+    ClearLogs
+    ShowActivity
+    OpenModal
+    CloseModal(bool)
+    DraftChanged
+    AddTodo
+    Filter(i64)
+    ToggleTodo(i64)
+    DeleteTodo(i64)
+    ProgressDelta(i64)
+    ProgressReset
+    ScrollWidgetsTop
+    ScrollWidgetsBottom
+    SetTheme(str)
+    CycleTheme
+    SetAccent(str)
+    WindowSetTitle
+    Fullscreen
+    Minimize
+    QuitPrompt
+    OpenInspector
+    OpenPalette
+    ResizePlus100
+    OpenFileDialog
+    OpenFolderDialog
+    SaveDialog
+    OpenSeveralDialog
+    TwoPrompts
+    ConfirmPrompt
+    ReduceMotionToggle
+    SliderWindow
+    PopoverToggle
+    PopoverClose
+    HoverTip
+    ClipboardCopy
+    ClipboardPaste
+    FontMinus
+    FontPlus
+    FocusTo(str)
+    Focused
+    FocusNext
+    BlurFocus
+    StartTick
+    StopTick
+    DelayStart
+    DelayCancel
+    AnimStart
+    AnimPause
+    AnimResume
+    AnimStop
+    ListTop
+    ListBottom
+    Drop
+    NotesChanged
+    UndoNotes
+    RedoNotes
+    SortColumn(i64)
+    SelectRow(i64)
+    TableKey
+    TreeSelect(i64)
+    TreeToggle(i64)
+    TreeKey
+    KeyListKey
+    KeyListFocus
+    ScrollbarWindow(str)
+    InspectorChanged
+    CloseWindow
+    Stay
+}
+
+/// Demo application state.
+pub struct App {
+    pub tab: i64
+    pub count: i64
+    pub todos: Vec<Todo>
+    pub draft: str
+    pub filter: i64
+    pub theme: str
+    pub accent: str
+    pub progress: i64
+    pub timer_ms: i64
+    pub timer_running: bool
+    pub laps: Vec<i64>
+    pub logs: Vec<str>
+    pub modal: bool
+    pub toast: str
+    pub font_scale: i64
+    pub key_log: str
+    pub dropped: str
+    pub last_focus: str
+    pub resize_note: str
+    pub prompt_answer: str
+    pub menu_note: str
+    pub show_activity: bool
+    pub inspector_note: str
+    pub windows_note: str
+    pub file_note: str
+    pub folder_note: str
+    pub save_note: str
+    pub multi_note: str
+    pub action_note: str
+    pub notes: str
+    pub notes_info: str
+    pub reduce_motion: bool
+    pub slider_value: i64
+    pub slider_dragging: bool
+    pub tip_open: bool
+    pub tip_right_open: bool
+    pub popover_open: bool
+    pub table_sort: i64
+    pub table_selected: i64
+    pub tree_open: Vec<bool>
+    pub tree_selected: i64
+    pub context_note: str
+    pub scroll_dragging: bool
+    pub clock_ticks: i64
+    pub anim_playing: bool
+    pub clipboard_note: str
+}
+
+/// Fresh demo state.
+pub fn App.new() -> App {
+    App {
+        tab: 0i64
+        count: 3i64
+        todos: [
+            Todo { title: "Bind Zed's gpui crate", done: true },
+            Todo { title: "Describe a tree from Blood", done: true },
+            Todo { title: "Ship a native demo", done: false },
+            Todo { title: "Read a key on the root", done: false },
+        ]
+        draft: ""
+        filter: 0i64
+        theme: "dark"
+        accent: "indigo"
+        progress: 35i64
+        timer_ms: 0i64
+        timer_running: false
+        laps: []
+        logs: ["app started", "GPUI window created", "Blood state ready"]
+        modal: false
+        toast: ""
+        font_scale: 0i64
+        key_log: ""
+        dropped: ""
+        last_focus: ""
+        resize_note: "unchanged"
+        prompt_answer: "none"
+        menu_note: "none"
+        show_activity: true
+        inspector_note: ""
+        windows_note: "none"
+        file_note: "none"
+        folder_note: "none"
+        save_note: "none"
+        multi_note: "none"
+        action_note: "none"
+        notes: "gpui notes\n\nType here. Select with shift-arrows,\ncopy, paste and undo.\n"
+        notes_info: "5 lines"
+        reduce_motion: false
+        slider_value: 40i64
+        slider_dragging: false
+        tip_open: false
+        tip_right_open: false
+        popover_open: false
+        table_sort: 0i64
+        table_selected: 0i64
+        tree_open: [true, false]
+        tree_selected: 0i64
+        context_note: "none"
+        scroll_dragging: false
+        clock_ticks: 0i64
+        anim_playing: false
+        clipboard_note: "none"
+    }
+}
+
+/// Theme palette.
+pub fn theme_palette(name: str) -> Palette {
+    if name == "light" {
+        Palette {
+            surface: "#f6f7fb"
+            raised: "#ffffff"
+            sunken: "#eceef5"
+            ink: "#17181c"
+            dim: "#5a5d68"
+            faint: "#8b8f9b"
+            line: "#d9dce6"
+            accent: "#4b62e8"
+            accent_ink: "#ffffff"
+            success: "#1f9d63"
+            warning: "#b7791f"
+            danger: "#d64545"
+        }
+    } else if name == "nord" {
+        Palette {
+            surface: "#2e3440"
+            raised: "#3b4252"
+            sunken: "#272c36"
+            ink: "#eceff4"
+            dim: "#aeb6c5"
+            faint: "#7b8597"
+            line: "#4c566a"
+            accent: "#88c0d0"
+            accent_ink: "#2e3440"
+            success: "#a3be8c"
+            warning: "#ebcb8b"
+            danger: "#bf616a"
+        }
+    } else {
+        Palette {
+            surface: "#0b0b0d"
+            raised: "#141418"
+            sunken: "#101014"
+            ink: "#ededed"
+            dim: "#a1a1aa"
+            faint: "#71717a"
+            line: "#26262c"
+            accent: "#7c9cff"
+            accent_ink: "#0b0b0d"
+            success: "#4ade80"
+            warning: "#fbbf24"
+            danger: "#f87171"
+        }
+    }
+}
+
+/// Named accent color.
+pub fn accent_hex(name: str) -> str {
+    if name == "emerald" {
+        "#34d399"
+    } else if name == "amber" {
+        "#fbbf24"
+    } else if name == "rose" {
+        "#fb7185"
+    } else if name == "sky" {
+        "#38bdf8"
+    } else {
+        "#7c9cff"
+    }
+}
+
+/// Ink color on a named accent.
+pub fn accent_ink(name: str, fallback: str) -> str {
+    if name == "emerald" {
+        "#062e1f"
+    } else if name == "amber" {
+        "#3a2a00"
+    } else if name == "rose" {
+        "#3b0a14"
+    } else if name == "sky" {
+        "#062a3a"
+    } else if name == "indigo" {
+        "#0b0b0d"
+    } else {
+        fallback.clone()
+    }
+}
+
+/// Current accent color hex.
+pub fn App.accent_color(app: App) -> str {
+    if app.accent == "theme" {
+        theme_palette(app.theme).accent
+    } else {
+        accent_hex(app.accent)
+    }
+}
+
+/// Current resolved palette.
+pub fn App.palette(app: App) -> Palette {
+    let base = theme_palette(app.theme)
+    Palette {
+        surface: base.surface
+        raised: base.raised
+        sunken: base.sunken
+        ink: base.ink
+        dim: base.dim
+        faint: base.faint
+        line: base.line
+        accent: app.accent_color()
+        accent_ink: accent_ink(app.accent, base.accent_ink)
+        success: base.success
+        warning: base.warning
+        danger: base.danger
+    }
+}
+
+/// Appends to the activity log (keeping the newest 30 entries).
+pub fn App.log(mut app: App, move message: str) {
+    app.logs.push(move message)
+    while app.logs.len() > 30u64 {
+        app.logs.drop_front(1u64)
+    }
+}
+
+/// Switches theme and logs it.
+pub fn App.set_theme(mut app: App, name: str) {
+    app.log("theme → $name")
+    app.theme = name.clone()
+}
+
+/// Cycles dark → light → nord.
+pub fn App.cycle_theme(mut app: App) {
+    if app.theme == "dark" {
+        app.set_theme("light")
+    } else if app.theme == "light" {
+        app.set_theme("nord")
+    } else {
+        app.set_theme("dark")
+    }
+}
+
+/// Switches accent and logs it.
+pub fn App.set_accent(mut app: App, name: str) {
+    app.log("accent → $name")
+    app.accent = name.clone()
+}
+
+/// Count of open todos.
+pub fn App.open_todos(app: App) -> i64 {
+    let open = 0i64
+    for todo in app.todos {
+        if !todo.done {
+            open += 1i64
+        }
+    }
+    open
+}
+
+/// Adds the drafted todo.
+pub fn App.add_todo(mut app: App) {
+    let title = app.draft.trim().clone()
+    if title.is_empty() {
+        return
+    }
+    app.todos.push(Todo { title: title.clone(), done: false })
+    app.log("todo added: $title")
+    app.draft = ""
+    app.toast = "Added “$title”"
+}
+
+/// Toggles a todo's done state.
+pub fn App.toggle_todo(mut app: App, index: i64) {
+    if index >= 0i64 && index < app.todos.len().to_i64() {
+        let i = index.to_u64()
+        let done = !app.todos[i].done
+        let title = app.todos[i].title.clone()
+        app.todos[i].done = done
+        if done {
+            app.log("done: $title")
+        } else {
+            app.log("reopened: $title")
+        }
+    }
+}
+
+/// Deletes a todo.
+pub fn App.delete_todo(mut app: App, index: i64) {
+    if index >= 0i64 && index < app.todos.len().to_i64() {
+        let i = index.to_u64()
+        let removed = app.todos.remove(i) ?? Todo { title: "", done: false }
+        let title = removed.title
+        app.log("removed: $title")
+    }
+}
+
+/// Todos matching the active filter, paired with their original index.
+pub fn App.filtered(app: App) -> Vec<(i64, Todo)> {
+    let result: Vec<(i64, Todo)> = []
+    for index in 0u64..app.todos.len() {
+        let todo = app.todos[index]
+        let keep = if app.filter == 1i64 {
+            !todo.done
+        } else if app.filter == 2i64 {
+            todo.done
+        } else {
+            true
+        }
+        if keep {
+            result.push((index.to_i64(), todo.clone()))
+        }
+    }
+    result
+}
+
+/// Moves the progress by `delta`, clamped to 0..=100.
+pub fn App.nudge_progress(mut app: App, delta: i64) {
+    let next = app.progress + delta
+    app.progress = if next < 0i64 { 0i64 } else if next > 100i64 { 100i64 } else { next }
+}
+
+/// Starts/stops the stopwatch.
+pub fn App.toggle_timer(mut app: App) needs { gpui.Shim } {
+    if app.timer_running {
+        app.timer_running = false
+        let ms = app.timer_ms
+        app.log("timer stopped at ${format_ms(ms)}")
+    } else {
+        app.timer_running = true
+        app.log("timer started")
+        gpui.after(100u64, 1i64)
+    }
+}
+
+/// Records a stopwatch lap.
+pub fn App.lap(mut app: App) {
+    if app.timer_running {
+        let ms = app.timer_ms
+        app.laps.push(ms)
+        let count = app.laps.len()
+        app.log("lap $count")
+    }
+}
+
+/// Resets the stopwatch.
+pub fn App.reset_timer(mut app: App) {
+    app.timer_running = false
+    app.timer_ms = 0i64
+    app.laps = []
+    app.log("timer reset")
+}
+
+/// Advances the stopwatch once.
+pub fn App.tick(mut app: App) needs { gpui.Shim } {
+    if app.timer_running {
+        app.timer_ms += 100i64
+        gpui.after(100u64, 1i64)
+    }
+}
+
+/// The menu bar.
+pub fn App.menus(app: App) -> Vec<gpui.Menu> {
+    let check = if app.show_activity { "✓ " } else { "   " }
+    [
+        gpui.menu("Demo", [
+            gpui.menu_action("About", 0),
+            gpui.menu_action("${check}Activity log", 1),
+            gpui.menu_separator(),
+            gpui.menu_action("Quit", 2),
+        ]),
+        gpui.menu("File", [
+            gpui.menu_action_with_key("Open…", 10, "cmd-o"),
+            gpui.menu_action_with_key("Save", 11, "cmd-s"),
+            gpui.menu_action_with_key("Save As…", 12, "shift-cmd-s"),
+            gpui.menu_separator(),
+            gpui.menu_action_with_key("Quit", 13, "cmd-q"),
+        ]),
+        gpui.menu("View", [
+            gpui.menu_submenu(gpui.menu("Theme", [
+                gpui.menu_action("Dark", 3),
+                gpui.menu_action("Light", 4),
+                gpui.menu_action("Nord", 5),
+            ])),
+        ]),
+    ]
+}
+
+/// Installs the menu bar, reflecting the current check state.
+pub fn App.install_menus(app: App) needs { gpui.Shim } {
+    gpui.set_menus(app.menus())
+}
+
+/// Records a drop payload.
+pub fn App.dropped_payload(mut app: App, event: gpui.Event) {
+    let text = event.payload_text()
+    app.log("dropped: $text")
+    app.dropped = text.clone()
+    app.toast = "Dropped “$text”"
+}
+
+/// Records a resize event.
+pub fn App.note_resize(mut app: App, event: gpui.Event) {
+    let w = event.width.to_i64()
+    let h = event.height.to_i64()
+    app.resize_note = "$w × $h"
+}
+
+/// Opens a floating inspector window.
+pub fn App.open_inspector(mut app: App) needs { gpui.Shim } {
+    gpui.open_window(
+        gpui.RunOptions.new()
+            .title("Inspector")
+            .size(380, 660)
+            .min_size(300, 400)
+            .kind(.Floating)
+            .tag("inspector"),
+    )
+    app.windows_note = "inspector opened"
+    app.log("inspector window opened")
+}
+
+/// Opens a popup palette window.
+pub fn App.open_palette(mut app: App) needs { gpui.Shim } {
+    gpui.open_window(
+        gpui.RunOptions.new()
+            .title("Palette")
+            .size(300, 240)
+            .resizable(false)
+            .kind(.Popup)
+            .tag("palette"),
+    )
+    app.windows_note = "palette opened"
+    app.log("palette popup opened")
+}
+
+/// Records a path dialog answer.
+pub fn App.note_paths(mut app: App, event: gpui.Event) {
+    let result = if event.cancelled() {
+        "cancelled"
+    } else if event.paths().len() == 0u64 {
+        "nothing chosen"
+    } else {
+        std.text.join(event.paths(), ", ")
+    }
+    let request_id = event.request_id()
+    if request_id == 1i64 {
+        app.file_note = result.clone()
+    } else if request_id == 2i64 {
+        app.folder_note = result.clone()
+    } else {
+        app.multi_note = result.clone()
+    }
+    app.log("paths[$request_id]: $result")
+}
+
+/// Records a save dialog answer.
+pub fn App.note_new_path(mut app: App, event: gpui.Event) {
+    let path = if event.cancelled() { "cancelled" } else { event.path() }
+    app.log("new path: $path")
+    app.save_note = path
+}
+
+/// Records a prompt answer.
+pub fn App.note_prompt(mut app: App, event: gpui.Event) {
+    let answer = event.answer
+    let prompt_id = event.prompt_id
+    app.prompt_answer = "prompt $prompt_id → $answer"
+    app.log("prompt $prompt_id answered $answer")
+}
+
+/// Handles a key action.
+pub fn App.note_action(mut app: App, event: gpui.Event) needs { gpui.Shim } {
+    let name = event.action_name()
+    app.action_note = name.clone()
+    app.log("key action: $name")
+    if name == "palette" {
+        app.open_palette()
+    } else if name == "inspector" {
+        app.open_inspector()
+    } else if name == "save" {
+        app.toast = "Saved"
+        app.log("saved (⌘S action)")
+    } else if name == "open" {
+        gpui.open_paths(request_id: 1i64, prompt: "Choose a file")
+    } else if name == "alpha-context" {
+        app.context_note = "alpha context fired"
+        app.log("scoped action: alpha")
+    } else if name == "beta-context" {
+        app.context_note = "beta context fired"
+        app.log("scoped action: beta")
+    }
+}
+
+/// Updates the notes editor state from a change event.
+pub fn App.notes_changed(mut app: App, event: gpui.Event) {
+    let selection = if event.selected == "" {
+        "no selection"
+    } else {
+        "${event.selected.len()} chars selected"
+    }
+    let info = "${event.lines} lines · cursor ${event.cursor} · $selection"
+    app.notes = event.value.clone()
+    app.notes_info = info
+}
+
+/// Sets the slider value, clamped to 0..=100.
+pub fn App.set_slider(mut app: App, value: i64) {
+    app.slider_value = if value < 0i64 { 0i64 } else if value > 100i64 { 100i64 } else { value }
+}
+
+/// Toggles a tree node's expansion state.
+pub fn App.toggle_tree(mut app: App, index: i64) {
+    let updated: Vec<bool> = []
+    for position in 0u64..app.tree_open.len() {
+        if position.to_i64() == index {
+            updated.push(!app.tree_open[position])
+        } else {
+            updated.push(app.tree_open[position])
+        }
+    }
+    app.tree_open = move updated
+}
+
+/// Demo table data, ordered by the active column.
+pub fn table_rows(sort: i64) -> Vec<Vec<str>> {
+    if sort == 1i64 {
+        [["Beta", "1", "waiting"], ["Gamma", "2", "ready"], ["Alpha", "3", "ready"], ["Delta", "5", "done"]]
+    } else if sort == 2i64 {
+        [["Delta", "5", "done"], ["Alpha", "3", "ready"], ["Gamma", "2", "ready"], ["Beta", "1", "waiting"]]
+    } else {
+        [["Alpha", "3", "ready"], ["Beta", "1", "waiting"], ["Delta", "5", "done"], ["Gamma", "2", "ready"]]
+    }
+}
+
+/// Rows behind the virtual table in the Lab.
+pub fn table_count() -> i64 { 5000i64 }
+
+/// One virtual-table cell.
+pub fn table_cell(row: i64, column: i64, sort: i64) -> str {
+    let count = table_count()
+    let record = if sort == 1i64 {
+        row * 7919i64 % count
+    } else if sort == 2i64 {
+        count - 1i64 - row
+    } else {
+        row
+    }
+    if column == 1i64 {
+        "${record * 37i64 % 1000i64}"
+    } else if column == 2i64 {
+        let rem = record % 3i64
+        if rem == 0i64 { "ready" } else if rem == 1i64 { "waiting" } else { "done" }
+    } else {
+        "Item $record"
+    }
+}
+
+/// Handles timer events.
+pub fn App.note_timer(mut app: App, event: gpui.Event) needs { gpui.Shim } {
+    if event.timer_kind == "tick" {
+        if event.timer_id == 7i64 {
+            app.clock_ticks += 1i64
+        }
+    } else if event.timer_kind == "delay" {
+        if event.timer_id == 8i64 {
+            app.toast = "Delayed toast arrived"
+            app.log("delay 8 fired")
+        }
+    } else if event.timer_kind == "animation" {
+        app.anim_playing = false
+        app.toast = "Animation finished"
+        app.log("animation clock finished")
+    } else {
+        app.tick()
+    }
+}
+
+/// Records clipboard text.
+pub fn App.note_clipboard(mut app: App, event: gpui.Event) {
+    let text = event.clipboard.clone()
+    app.clipboard_note = text.clone()
+    app.log("clipboard: $text")
+}
+
+/// Formats milliseconds as `0.0s`.
+pub fn format_ms(ms: i64) -> str {
+    let seconds = ms / 1000i64
+    let tenths = ms % 1000i64 / 100i64
+    "$seconds.${tenths}s"
+}
+
+/// Handles a window-level event.
+pub fn handle_event(mut app: App, event: gpui.Event) needs { gpui.Shim } {
+    let kind = event.kind()
+    if kind == "timer" {
+        app.note_timer(event)
+    } else if kind == "keyDown" {
+        key_down(mut app, event)
+    } else if kind == "resize" {
+        app.note_resize(event)
+    } else if kind == "menu" {
+        menu_choice(mut app, event)
+    } else if kind == "keyAction" {
+        app.note_action(event)
+    } else if kind == "prompt" {
+        prompt_answer(mut app, event)
+    } else if kind == "paths" {
+        app.note_paths(event)
+    } else if kind == "newPath" {
+        app.note_new_path(event)
+    } else if kind == "clipboard" {
+        app.note_clipboard(event)
+    } else if kind == "drop" {
+        app.dropped_payload(event)
+    } else if kind == "focus" {
+        let target = event.target()
+        if target != "" {
+            app.last_focus = target.clone()
+            app.log("focus → $target")
+        }
+    } else if kind == "blur" {
+        let target = event.target()
+        if target != "" {
+            app.log("blur → $target")
+        }
+    } else if kind == "close" {
+        app.log("close requested")
+    } else if kind == "moved" {
+        let x = event.x.to_i64()
+        let y = event.y.to_i64()
+        app.resize_note = "$x, $y"
+    }
+}
+
+priv fn menu_choice(mut app: App, event: gpui.Event) needs { gpui.Shim } {
+    let id = event.menu_id
+    app.menu_note = "menu item $id"
+    if id == 0i64 {
+        app.tab = 5i64
+        app.log("menu → About")
+    } else if id == 1i64 {
+        app.show_activity = !app.show_activity
+        app.install_menus()
+        if app.show_activity {
+            app.log("menu → activity shown")
+        } else {
+            app.log("menu → activity hidden")
+        }
+    } else if id == 2i64 {
+        gpui.quit()
+    } else if id == 3i64 {
+        app.set_theme("dark")
+    } else if id == 4i64 {
+        app.set_theme("light")
+    } else if id == 5i64 {
+        app.set_theme("nord")
+    } else if id == 10i64 {
+        gpui.open_paths(request_id: 1i64, prompt: "Choose a file")
+    } else if id == 11i64 {
+        app.toast = "Saved"
+        app.log("menu → Save")
+    } else if id == 12i64 {
+        gpui.new_path(request_id: 10i64, suggested_name: "notes.txt")
+    } else if id == 13i64 {
+        gpui.quit()
+    }
+}
+
+priv fn prompt_answer(mut app: App, event: gpui.Event) needs { gpui.Shim } {
+    if event.prompt_id == 1i64 && event.answer == 0i64 {
+        gpui.quit()
+        return
+    }
+    let answer = if event.answer == 0i64 {
+        app.prompt_answer = "confirmed"
+        app.log("prompt confirmed")
+        "confirmed"
+    } else {
+        app.prompt_answer = "cancelled"
+        app.log("prompt cancelled")
+        "cancelled"
+    }
+    app.toast = "Prompt $answer"
+    app.note_prompt(event)
+}
+
+priv fn key_down(mut app: App, event: gpui.Event) {
+    let key = event.key.clone()
+    let command = event.command()
+    if command {
+        app.key_log = "$key (⌘)"
+        if key == "1" {
+            app.tab = 0i64
+        } else if key == "2" {
+            app.tab = 1i64
+        } else if key == "3" {
+            app.tab = 2i64
+        } else if key == "4" {
+            app.tab = 3i64
+        } else if key == "5" {
+            app.tab = 4i64
+        } else if key == "6" {
+            app.tab = 5i64
+        } else if key == "7" {
+            app.tab = 6i64
+        } else if key == "t" {
+            app.cycle_theme()
+        }
+    } else {
+        app.key_log = key.clone()
+    }
+    if key == "escape" {
+        app.modal = false
+    }
+}
+
+/// Applies a widget message plus the event that produced it.
+pub fn update(mut app: App, event: gpui.Event, msg: Option<Msg>) needs { gpui.Shim } {
+    match msg {
+        .Some(Msg.Tab(index)) => {
+            app.tab = index
+            let names = ["Overview", "Widgets", "Canvas", "Timeline", "Settings", "About", "Lab"]
+            if index >= 0i64 && index < 7i64 {
+                let name = names[index.to_u64()]
+                app.log("tab → $name")
+            }
+        }
+        .Some(Msg.CounterInc) => {
+            app.count += 1i64
+            app.log("counter → ${app.count}")
+        }
+        .Some(Msg.CounterDec) => {
+            app.count -= 1i64
+            app.log("counter → ${app.count}")
+        }
+        .Some(Msg.CounterReset) => {
+            app.count = 0i64
+            app.log("counter reset")
+        }
+        .Some(Msg.ToggleTimer) => app.toggle_timer(),
+        .Some(Msg.Lap) => app.lap(),
+        .Some(Msg.ResetTimer) => app.reset_timer(),
+        .Some(Msg.ClearLogs) => {
+            app.logs = []
+            app.log("log cleared")
+        }
+        .Some(Msg.ShowActivity) => app.show_activity = true,
+        .Some(Msg.OpenModal) => {
+            app.modal = true
+            app.log("modal opened")
+        }
+        .Some(Msg.CloseModal(log_it)) => {
+            app.modal = false
+            if log_it {
+                app.log("modal closed")
+            }
+        }
+        .Some(Msg.DraftChanged) => app.draft = event.value.clone(),
+        .Some(Msg.AddTodo) => app.add_todo(),
+        .Some(Msg.Filter(value)) => app.filter = value,
+        .Some(Msg.ToggleTodo(index)) => app.toggle_todo(index),
+        .Some(Msg.DeleteTodo(index)) => app.delete_todo(index),
+        .Some(Msg.ProgressDelta(delta)) => app.nudge_progress(delta),
+        .Some(Msg.ProgressReset) => app.progress = 35i64,
+        .Some(Msg.ScrollWidgetsTop) => {
+            app.log("scroll → top")
+            gpui.scroll_to("widgets-scroller", 0.0, 0.0)
+        }
+        .Some(Msg.ScrollWidgetsBottom) => {
+            app.log("scroll → bottom")
+            gpui.scroll_to("widgets-scroller", 0.0, 100000.0)
+        }
+        .Some(Msg.SetTheme(name)) => app.set_theme(name),
+        .Some(Msg.CycleTheme) => app.cycle_theme(),
+        .Some(Msg.SetAccent(name)) => app.set_accent(name),
+        .Some(Msg.WindowSetTitle) => {
+            let theme = app.theme.clone()
+            gpui.set_title("Blood GPUI · $theme")
+            app.log("window title set")
+        }
+        .Some(Msg.Fullscreen) => gpui.toggle_fullscreen(),
+        .Some(Msg.Minimize) => gpui.minimize(),
+        .Some(Msg.QuitPrompt) => gpui.prompt(.Warning, "Quit the demo?", "Any unsaved demo state is lost.", ["Quit", "Stay"], 1i64),
+        .Some(Msg.OpenInspector) => app.open_inspector(),
+        .Some(Msg.OpenPalette) => app.open_palette(),
+        .Some(Msg.ResizePlus100) => {
+            let info = gpui.window_info()
+            gpui.resize_window(info.width.to_i64() + 100i64, info.height.to_i64())
+        }
+        .Some(Msg.OpenFileDialog) => gpui.open_paths(request_id: 1i64, prompt: "Choose a file"),
+        .Some(Msg.OpenFolderDialog) => gpui.open_paths(request_id: 2i64, files: false, directories: true, prompt: "Choose a folder"),
+        .Some(Msg.SaveDialog) => gpui.new_path(request_id: 10i64, suggested_name: "notes.txt"),
+        .Some(Msg.OpenSeveralDialog) => gpui.open_paths(request_id: 3i64, multiple: true, prompt: "Choose files"),
+        .Some(Msg.TwoPrompts) => {
+            gpui.prompt(.Info, "First of two prompts", "Queued while another dialog is up.", ["One", "Cancel"], 100i64)
+            gpui.prompt(.Info, "Second of two prompts", "Shown after the first answers.", ["Two", "Cancel"], 101i64)
+            app.log("two prompts requested in one frame")
+        }
+        .Some(Msg.ConfirmPrompt) => gpui.prompt(.Info, "Confirm this action?", "A native GPUI dialog, answered as an event.", ["Yes", "No"], 2i64),
+        .Some(Msg.ReduceMotionToggle) => app.reduce_motion = !app.reduce_motion,
+        .Some(Msg.SliderWindow) => {
+            let percent_raw = if event.box_w <= 0.0 {
+                app.slider_value
+            } else {
+                (event.x / event.box_w * 100.0).to_i64()
+            }
+            let percent = if percent_raw < 0i64 { 0i64 } else if percent_raw > 100i64 { 100i64 } else { percent_raw }
+            if event.mouse_event == "mouseDown" {
+                if event.x >= 0.0 && event.x <= event.box_w && event.y >= 0.0 && event.y <= event.box_h {
+                    app.slider_dragging = true
+                    app.set_slider(percent)
+                }
+            } else if event.mouse_event == "mouseMove" {
+                if app.slider_dragging {
+                    app.set_slider(percent)
+                }
+            } else if event.mouse_event == "mouseUp" {
+                app.slider_dragging = false
+            }
+        }
+        .Some(Msg.PopoverToggle) => app.popover_open = !app.popover_open,
+        .Some(Msg.PopoverClose) => app.popover_open = false,
+        .Some(Msg.HoverTip) => {
+            let target = event.target()
+            if target == "tip-left" {
+                app.tip_open = event.hovered
+            } else if target == "tip-right" {
+                app.tip_right_open = event.hovered
+            }
+        }
+        .Some(Msg.ClipboardCopy) => {
+            gpui.write_clipboard("Blood × GPUI clipboard")
+            app.clipboard_note = "written"
+            app.log("clipboard written")
+        }
+        .Some(Msg.ClipboardPaste) => gpui.request_clipboard(),
+        .Some(Msg.FontMinus) => {
+            if app.font_scale > -2i64 {
+                app.font_scale -= 1i64
+            }
+        }
+        .Some(Msg.FontPlus) => {
+            if app.font_scale < 6i64 {
+                app.font_scale += 1i64
+            }
+        }
+        .Some(Msg.FocusTo(id)) => gpui.focus(id),
+        .Some(Msg.Focused) => ()
+        .Some(Msg.FocusNext) => gpui.focus_next(),
+        .Some(Msg.BlurFocus) => gpui.blur(),
+        .Some(Msg.StartTick) => gpui.tick(7i64, 250i64),
+        .Some(Msg.StopTick) => gpui.tick_stop(7i64),
+        .Some(Msg.DelayStart) => gpui.delay(8i64, 800i64),
+        .Some(Msg.DelayCancel) => gpui.delay_cancel(8i64),
+        .Some(Msg.AnimStart) => {
+            app.anim_playing = true
+            gpui.animation(9i64, 2000i64, .EaseInOut)
+        }
+        .Some(Msg.AnimPause) => gpui.animation_pause(9i64),
+        .Some(Msg.AnimResume) => gpui.animation_resume(9i64),
+        .Some(Msg.AnimStop) => {
+            app.anim_playing = false
+            gpui.animation_stop(9i64)
+        }
+        .Some(Msg.ListTop) => gpui.scroll_to_index("demo-rows", 0i64),
+        .Some(Msg.ListBottom) => gpui.scroll_to_index("demo-rows", 9999i64),
+        .Some(Msg.Drop) => ()
+        .Some(Msg.NotesChanged) => app.notes_changed(event),
+        .Some(Msg.UndoNotes) => gpui.editor_undo("notes-editor"),
+        .Some(Msg.RedoNotes) => gpui.editor_redo("notes-editor"),
+        .Some(Msg.SortColumn(column)) => {
+            app.table_sort = column
+            app.log("table sorted by column $column")
+        }
+        .Some(Msg.SelectRow(row)) => {
+            app.table_selected = row
+            app.log("table row $row selected")
+            gpui.focus("lab-table-table")
+        }
+        .Some(Msg.TableKey) => {
+            let current = app.table_selected
+            let count = table_count()
+            let page = 180i64 / 24i64
+            let key = event.key.clone()
+            let next = if key == "down" {
+                current + 1i64
+            } else if key == "up" {
+                current - 1i64
+            } else if key == "home" {
+                0i64
+            } else if key == "end" {
+                count - 1i64
+            } else if key == "pagedown" {
+                current + page
+            } else if key == "pageup" {
+                current - page
+            } else {
+                -1i64
+            }
+            if next >= 0i64 && count > 0i64 {
+                let clamped = if next >= count {
+                    count - 1i64
+                } else if next < 0i64 {
+                    0i64
+                } else {
+                    next
+                }
+                app.table_selected = clamped
+                app.log("table row $clamped selected")
+                gpui.scroll_to_index("lab-table", clamped)
+            }
+        }
+        .Some(Msg.TreeSelect(index)) => {
+            app.tree_selected = index
+            gpui.focus("lab-tree-tree")
+        }
+        .Some(Msg.TreeToggle(index)) => app.toggle_tree(index),
+        .Some(Msg.TreeKey) => {
+            let selected = app.tree_selected
+            let count = 2i64
+            let key = event.key.clone()
+            let next = if key == "down" {
+                selected + 1i64
+            } else if key == "up" {
+                selected - 1i64
+            } else if key == "home" {
+                0i64
+            } else if key == "end" {
+                count - 1i64
+            } else {
+                -1i64
+            }
+            if next >= 0i64 && count > 0i64 {
+                let clamped = if next >= count {
+                    count - 1i64
+                } else if next < 0i64 {
+                    0i64
+                } else {
+                    next
+                }
+                app.tree_selected = clamped
+            }
+            if key == "enter" || key == "space" {
+                if selected >= 0i64 && selected < count {
+                    app.toggle_tree(selected)
+                }
+            }
+        }
+        .Some(Msg.KeyListKey) => {
+            let key = event.key.clone()
+            let top = gpui.list_offset("nav-rows").0
+            let page = 180i64 / 24i64
+            if key == "home" {
+                gpui.scroll_to_index("nav-rows", 0i64)
+            } else if key == "end" {
+                gpui.scroll_to_index("nav-rows", 499i64)
+            } else if key == "pageup" {
+                let target = if top - page < 0i64 { 0i64 } else { top - page }
+                gpui.scroll_to_index("nav-rows", target)
+            } else if key == "pagedown" {
+                let target = top + page
+                let clamped = if target > 499i64 { 499i64 } else { target }
+                gpui.scroll_to_index("nav-rows", clamped)
+            }
+        }
+        .Some(Msg.KeyListFocus) => gpui.focus("nav-rows-wrap"),
+        .Some(Msg.ScrollbarWindow(id)) => {
+            let fraction_raw = if event.box_h <= 0.0 { 0.0 } else { event.y / event.box_h }
+            let fraction = if fraction_raw < 0.0 {
+                0.0
+            } else if fraction_raw > 1.0 {
+                1.0
+            } else {
+                fraction_raw
+            }
+            let extent = gpui.scroll_extent(id)
+            let max_offset = if extent.max_y < 1.0 { 1.0 } else { extent.max_y }
+            if event.mouse_event == "mouseDown" {
+                if event.x >= 0.0 && event.x <= event.box_w {
+                    app.scroll_dragging = true
+                    gpui.scroll_to(id, 0.0, fraction * max_offset)
+                }
+            } else if event.mouse_event == "mouseMove" {
+                if app.scroll_dragging {
+                    gpui.scroll_to(id, 0.0, fraction * max_offset)
+                }
+            } else if event.mouse_event == "mouseUp" {
+                app.scroll_dragging = false
+            }
+        }
+        .Some(Msg.InspectorChanged) => app.inspector_note = event.value.clone(),
+        .Some(Msg.CloseWindow) => gpui.close_window(),
+        .Some(Msg.Stay) => ()
+        .None => ()
+    }
+    handle_event(mut app, event)
+}

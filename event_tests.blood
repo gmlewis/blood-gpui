@@ -1,0 +1,72 @@
+namespace gpui
+
+test "event parses the shim payload" {
+    let source = "{\"type\":\"click\",\"id\":\"0.1\",\"key\":\"a\",\"keyChar\":\"a\",\"value\":\"hi\",\"button\":0,\"x\":12.5,\"y\":3.0,\"deltaX\":0.0,\"deltaY\":-4.0,\"hovered\":true,\"timerId\":7,\"menuId\":3,\"promptId\":2,\"answer\":1,\"width\":800.0,\"height\":600.0,\"focusedId\":\"card\",\"payload\":{\"item\":\"Gem\"},\"modifiers\":{\"shift\":true,\"ctrl\":false,\"alt\":false,\"cmd\":true}}"
+    let event = Event.from_json(source)
+    assert event.kind() == "click"
+    assert event.target() == "0.1"
+    assert event.command()
+    assert event.shift && !event.ctrl && !event.alt && event.cmd
+    assert event.payload_text() == "{\"item\":\"Gem\"}"
+    assert event.payload_json().stringify() == "{\"item\":\"Gem\"}"
+}
+
+test "event tolerates malformed json" {
+    let event = Event.from_json("not json")
+    assert event.kind() == ""
+    assert event.target() == ""
+    assert event.payload_text() == ""
+    assert event.payload_json().stringify() == "null"
+}
+
+test "event carries window id, action and timer kind" {
+    let action = Event.from_json("{\"type\":\"keyAction\",\"name\":\"save\",\"windowId\":2}")
+    assert action.window_id() == 2i64
+    assert action.action_name() == "save"
+    let timer = Event.from_json("{\"type\":\"timer\",\"timerId\":9,\"timerKind\":\"animation\",\"windowId\":1}")
+    assert timer.timer_id == 9i64
+    assert timer.timer_kind == "animation"
+}
+
+test "paths and newPath events parse" {
+    let paths = Event.from_json("{\"type\":\"paths\",\"requestId\":4,\"paths\":[\"/a\",\"/b\"],\"cancelled\":false,\"windowId\":1}")
+    assert paths.request_id() == 4i64
+    assert !paths.cancelled()
+    assert paths.paths().len() == 2u64
+    let selected = paths.paths()
+    assert selected[1] == "/b"
+    let cancelled = Event.from_json("{\"type\":\"paths\",\"requestId\":5,\"paths\":[],\"cancelled\":true}")
+    assert cancelled.cancelled()
+    assert cancelled.paths().len() == 0u64
+    let saved = Event.from_json("{\"type\":\"newPath\",\"requestId\":10,\"path\":\"/tmp/x.txt\",\"cancelled\":false}")
+    assert saved.path() == "/tmp/x.txt"
+}
+
+test "editor and clipboard fields parse" {
+    let change = Event.from_json("{\"type\":\"change\",\"value\":\"hi\",\"cursor\":2,\"anchor\":0,\"selected\":\"hi\",\"lines\":2}")
+    assert change.cursor == 2i64
+    assert change.selected == "hi"
+    assert change.lines == 2i64
+    let clipboard = Event.from_json("{\"type\":\"clipboard\",\"text\":\"copied\"}")
+    assert clipboard.clipboard == "copied"
+}
+
+test "mouseWindow events carry relative position and box size" {
+    let event = Event.from_json("{\"type\":\"mouseWindow\",\"event\":\"mouseMove\",\"x\":12.0,\"y\":4.0,\"w\":200.0,\"h\":20.0}")
+    assert event.mouse_event == "mouseMove"
+    assert event.box_w == 200.0
+    assert event.box_h == 20.0
+    assert event.x == 12.0
+}
+
+test "event parses clickCount and isHeld" {
+    let event = Event.from_json("{\"type\":\"click\",\"clickCount\":2,\"isHeld\":true}")
+    assert event.click_count() == 2i64
+    assert event.is_held()
+}
+
+test "event click_count defaults to 1" {
+    let event = Event.from_json("{\"type\":\"click\"}")
+    assert event.click_count() == 1i64
+    assert !event.is_held()
+}

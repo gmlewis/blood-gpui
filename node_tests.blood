@@ -1,0 +1,160 @@
+namespace gpui
+
+@derive(Copy)
+priv struct TestApp { count: i64 = 0 }
+@derive(Copy)
+priv enum TestMsg { Click }
+
+test "text nodes serialize style and id" {
+    let node: Node<TestApp, TestMsg> = text<TestApp, TestMsg>("hello").text_size(20).named("greeting")
+    let json = node.to_json(mut Map.new<str, TestMsg>(), "0").stringify()
+    assert json.contains("\"kind\":\"text\"")
+    assert json.contains("\"id\":\"greeting\"")
+    assert json.contains("\"fontSize\":20")
+}
+
+test "capture_bounds does not clobber image data" {
+    let img: Node<TestApp, TestMsg> = image<TestApp, TestMsg>("assets/logo.png").capture_bounds()
+    let json = img.to_json(mut Map.new<str, TestMsg>(), "3").stringify()
+    assert json.contains("\"captureBounds\":true")
+    assert json.contains("\"data\":\"assets/logo.png\"")
+}
+
+test "capture_bounds does not clobber canvas ops" {
+    let canvas: Node<TestApp, TestMsg> = canvas<TestApp, TestMsg>([canvas_rect(0.0, 0.0, 1.0, 1.0, "#ff0000")], 100, 100).capture_bounds()
+    let json = canvas.to_json(mut Map.new<str, TestMsg>(), "0").stringify()
+    assert json.contains("\"captureBounds\":true")
+    assert json.contains("\"type\":\"rect\"")
+}
+
+test "on_mouse_window serializes at the top level" {
+    let node: Node<TestApp, TestMsg> = div<TestApp, TestMsg>().on_mouse_window([.MouseDown, .MouseMove])
+    let json = node.to_json(mut Map.new<str, TestMsg>(), "0").stringify()
+    assert json.contains("\"mouseWindow\":[\"mouseDown\",\"mouseMove\"]")
+}
+
+test "built-in builders only emit keys the shim understands" {
+    let node: Node<TestApp, TestMsg> = div<TestApp, TestMsg>()
+        .flex_row()
+        .flex_wrap_reverse()
+        .flex_row_reverse()
+        .flex_col_reverse()
+        .items_center()
+        .items_baseline()
+        .justify_evenly()
+        .justify_around()
+        .justify_content(.SpaceEvenly)
+        .align_items(.Baseline)
+        .align_content(.SpaceAround)
+        .align_self(.FlexEnd)
+        .margin_right(1)
+        .margin_left(2)
+        .display_block()
+        .display_flex()
+        .display_grid()
+        .visibility_hidden()
+        .overflow_clip()
+        .scrollbar_width(12)
+        .restrict_scroll_to_axis()
+        .allow_concurrent_scroll()
+        .col_start(2)
+        .row_start(3)
+        .aspect_square()
+        .text_background("#223344")
+        .object_fit(.Cover)
+        .grayscale(true)
+        .text_align(.Center)
+        .ellipsis_start()
+        .ellipsis_middle()
+        .shadow(.Lg)
+        .cursor(.PointingHand)
+        .white_space(.Nowrap)
+        .focus_visible_style("opacity", Json.number(0.5))
+        .grid_rows(2)
+        .col_span(2)
+        .row_span(3)
+    assert node.style.unknown_keys().len() == 0u64
+}
+
+test "text node style serializes for the shim" {
+    let node: Node<TestApp, TestMsg> = paragraph<TestApp, TestMsg>("hello").text_size(18)
+    let json = node.to_json(mut Map.new<str, TestMsg>(), "0").stringify()
+    assert json.contains("\"fontSize\":18")
+}
+
+test "rich runs, image requests and canvas paths serialize" {
+    let runs: Node<TestApp, TestMsg> = text_runs<TestApp, TestMsg>([
+        span("save", color: "#ff0000", bold: true),
+        span("()", italic: true),
+    ])
+    let runs_json = runs.to_json(mut Map.new<str, TestMsg>(), "0").stringify()
+    assert runs_json.contains("\"tag\":\"runs\"")
+    assert runs_json.contains("\"bold\":true")
+    let image_node: Node<TestApp, TestMsg> = image_with(
+        "assets/x.png",
+        text_view<TestApp, TestMsg>("loading"),
+        text_view<TestApp, TestMsg>("missing"),
+    )
+    let image_json = image_node.to_json(mut Map.new<str, TestMsg>(), "0").stringify()
+    assert image_json.contains("\"tag\":\"img_request\"")
+    assert image_json.contains("missing")
+    let paths: Node<TestApp, TestMsg> = canvas_paths<TestApp, TestMsg>(
+        [
+            canvas_path(
+                [
+                    path_move(0.0, 0.0),
+                    path_cubic(0.1, 0.2, 0.3, 0.0, 0.5, 0.5),
+                    path_close(),
+                ],
+                fill: "#ffffff",
+            ),
+        ],
+        100,
+        100,
+    )
+    let paths_json = paths.to_json(mut Map.new<str, TestMsg>(), "0").stringify()
+    assert paths_json.contains("\"type\":\"path\"")
+    assert paths_json.contains("\"cubic\"")
+    assert paths_json.contains("\"close\"")
+}
+
+test "mouse window and anchored nodes serialize" {
+    let slider: Node<TestApp, TestMsg> = div<TestApp, TestMsg>().on_mouse_window([.MouseDown, .MouseMove, .MouseUp])
+    let slider_json = slider.to_json(mut Map.new<str, TestMsg>(), "0").stringify()
+    assert slider_json.contains("\"mouseWindow\"")
+    assert slider_json.contains("mouseMove")
+    let overlay: Node<TestApp, TestMsg> = anchored(text_view<TestApp, TestMsg>("tip"), 10.0, 20.0, priority: 5)
+    let overlay_json = overlay.to_json(mut Map.new<str, TestMsg>(), "0").stringify()
+    assert overlay_json.contains("\"tag\":\"anchored\"")
+    assert overlay_json.contains("\"priority\":5")
+}
+
+test "named node ids are honored and handlers registered" {
+    let handlers = Map.new<str, TestMsg>()
+    let node: Node<TestApp, TestMsg> = div<TestApp, TestMsg>()
+        .named("card")
+        .child(text<TestApp, TestMsg>("hello"))
+        .on_click(TestMsg.Click)
+    let json = node.to_json(mut handlers, "0").stringify()
+    assert json.contains("\"id\":\"card\"")
+    assert json.contains("\"events\":[\"click\"]")
+    assert handlers.contains("card|click")
+}
+
+test "list rows serialize and input options attach handlers" {
+    let rows_node: Node<TestApp, TestMsg> = list<TestApp, TestMsg>("rows", 10, row_builder)
+    let json = rows_node.to_json(mut Map.new<str, TestMsg>(), "0").stringify()
+    assert json.contains("\"tag\":\"list\"")
+    assert json.contains("\"key\":\"rows\"")
+    assert json.contains("\"count\":10")
+    let field: Node<TestApp, TestMsg> = input_with<TestApp, TestMsg>("hi", "type", .{ on_change: .Some(TestMsg.Click), on_submit: .Some(TestMsg.Click) })
+    let handlers = Map.new<str, TestMsg>()
+    let field_json = field.to_json(mut handlers, "f").stringify()
+    assert field_json.contains("\"kind\":\"input\"")
+    assert field_json.contains("\"events\":[\"change\",\"submit\"]")
+    assert handlers.contains("f|change") && handlers.contains("f|submit")
+}
+
+priv fn row_builder(app: TestApp, index: i64) -> Node<TestApp, TestMsg> {
+    text("row ${app.count} $index")
+}

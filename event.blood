@@ -1,0 +1,294 @@
+/// Input events from the native GPUI shim.
+namespace gpui
+
+/// One GPUI input event, flattened to what an app usually reads.
+pub struct Event {
+    pub window_id: i64,
+    pub id: str,
+    pub type_: str,
+    pub key: str,
+    pub key_char: str,
+    pub value: str,
+    pub button: i64,
+    /// Number of consecutive clicks (1 = single, 2 = double, ...).
+    pub click_count: i64,
+    pub x: f64,
+    pub y: f64,
+    pub delta_x: f64,
+    pub delta_y: f64,
+    pub hovered: bool,
+    /// True while the key is held down (key repeat). Only meaningful on `keyDown`.
+    pub is_held: bool,
+    pub shift: bool,
+    pub ctrl: bool,
+    pub alt: bool,
+    pub cmd: bool,
+    pub timer_id: i64,
+    pub timer_kind: str,
+    pub menu_id: i64,
+    pub prompt_id: i64,
+    pub answer: i64,
+    pub width: f64,
+    pub height: f64,
+    pub focused_id: str,
+    pub payload: str,
+    pub request_id: i64,
+    pub paths: Vec<str>,
+    pub path: str,
+    pub cancelled: bool,
+    pub action_name: str,
+    pub cursor: i64,
+    pub anchor: i64,
+    pub selected: str,
+    pub lines: i64,
+    pub mouse_event: str,
+    pub box_w: f64,
+    pub box_h: f64,
+    pub clipboard: str,
+}
+
+/// A blank event (used as the parse fallback).
+pub fn Event.new() -> Event {
+    Event {
+        window_id: 0i64
+        id: ""
+        type_: ""
+        key: ""
+        key_char: ""
+        value: ""
+        button: 0i64
+        click_count: 1i64
+        x: 0.0
+        y: 0.0
+        delta_x: 0.0
+        delta_y: 0.0
+        hovered: false
+        is_held: false
+        shift: false
+        ctrl: false
+        alt: false
+        cmd: false
+        timer_id: 0i64
+        timer_kind: ""
+        menu_id: 0i64
+        prompt_id: 0i64
+        answer: 0i64
+        width: 0.0
+        height: 0.0
+        focused_id: ""
+        payload: ""
+        request_id: 0i64
+        paths: []
+        path: ""
+        cancelled: false
+        action_name: ""
+        cursor: 0i64
+        anchor: 0i64
+        selected: ""
+        lines: 1i64
+        mouse_event: ""
+        box_w: 0.0
+        box_h: 0.0
+        clipboard: ""
+    }
+}
+
+/// Parses the shim's event JSON.
+pub fn Event.from_json(source: str) -> Event {
+    let parsed = Json.parse(source) ?? return Event.new()
+    let modifiers = parsed.field("modifiers") ?? Json.null()
+    let payload = match parsed.field("payload") {
+        .Some(v) => v.stringify()
+        .None => ""
+    }
+    let click_raw = int_field(parsed, "clickCount")
+    Event {
+        window_id: int64_field(parsed, "windowId")
+        id: string_field(parsed, "id")
+        type_: string_field(parsed, "type")
+        key: string_field(parsed, "key")
+        key_char: string_field(parsed, "keyChar")
+        value: string_field(parsed, "value")
+        button: int_field(parsed, "button")
+        click_count: if click_raw == 0i64 { 1i64 } else { click_raw }
+        x: double_field(parsed, "x")
+        y: double_field(parsed, "y")
+        delta_x: double_field(parsed, "deltaX")
+        delta_y: double_field(parsed, "deltaY")
+        hovered: bool_field(parsed, "hovered")
+        is_held: bool_field(parsed, "isHeld")
+        shift: bool_field(modifiers, "shift")
+        ctrl: bool_field(modifiers, "ctrl")
+        alt: bool_field(modifiers, "alt")
+        cmd: bool_field(modifiers, "cmd")
+        timer_id: int64_field(parsed, "timerId")
+        timer_kind: string_field(parsed, "timerKind")
+        menu_id: int_field(parsed, "menuId")
+        prompt_id: int64_field(parsed, "promptId")
+        answer: int_field(parsed, "answer")
+        width: double_field(parsed, "width")
+        height: double_field(parsed, "height")
+        focused_id: string_field(parsed, "focusedId")
+        payload: payload.clone()
+        request_id: int64_field(parsed, "requestId")
+        paths: string_array_field(parsed, "paths")
+        path: string_field(parsed, "path")
+        cancelled: bool_field(parsed, "cancelled")
+        action_name: string_field(parsed, "name")
+        cursor: int_field(parsed, "cursor")
+        anchor: int_field(parsed, "anchor")
+        selected: string_field(parsed, "selected")
+        lines: int_field(parsed, "lines")
+        mouse_event: string_field(parsed, "event")
+        box_w: double_field(parsed, "w")
+        box_h: double_field(parsed, "h")
+        clipboard: string_field(parsed, "text")
+    }
+}
+
+/// The window that produced the event.
+pub fn Event.window_id(event: Event) -> i64 { event.window_id }
+
+/// The event type: `click`, `mouseDown`, `keyDown`, `timer`, ...
+pub fn Event.kind(event: Event) -> str { event.type_.clone() }
+
+/// The node id that produced the event, or `""` for a window-level event.
+pub fn Event.target(event: Event) -> str { event.id.clone() }
+
+/// True for a command modifier (Command on macOS, Ctrl elsewhere).
+pub fn Event.command(event: Event) -> bool { event.cmd || event.ctrl }
+
+/// Number of consecutive clicks for `click` events (1 = single, 2 = double).
+pub fn Event.click_count(event: Event) -> i64 { event.click_count }
+
+/// True while the key is held (key repeat) on `keyDown` events.
+pub fn Event.is_held(event: Event) -> bool { event.is_held }
+
+/// The JSON payload of a drop event.
+pub fn Event.payload_json(event: Event) -> Json {
+    if event.payload == "" {
+        return Json.Null
+    }
+    Json.parse(event.payload) ?? Json.Null
+}
+
+/// The payload of a drop event when it is a JSON string, else its raw JSON.
+pub fn Event.payload_text(event: Event) -> str {
+    match event.payload_json() {
+        .Str(s) => s.clone()
+        _ => event.payload.clone()
+    }
+}
+
+/// The request id carried by `paths` and `newPath` events.
+pub fn Event.request_id(event: Event) -> i64 { event.request_id }
+
+/// The chosen paths of a `paths` event, or an empty array.
+pub fn Event.paths(event: Event) -> Vec<str> { event.paths.clone() }
+
+/// The chosen path of a `newPath` event, or `""`.
+pub fn Event.path(event: Event) -> str { event.path.clone() }
+
+/// The action name carried by a `keyAction` event, or `""`.
+pub fn Event.action_name(event: Event) -> str { event.action_name.clone() }
+
+/// True when a path dialog was cancelled.
+pub fn Event.cancelled(event: Event) -> bool { event.cancelled }
+
+/// Parses an owned copy of the event (used by the dispatch loop).
+pub fn Event.duplicate(event: Event) -> Event {
+    Event {
+        window_id: event.window_id
+        id: event.id.clone()
+        type_: event.type_.clone()
+        key: event.key.clone()
+        key_char: event.key_char.clone()
+        value: event.value.clone()
+        button: event.button
+        click_count: event.click_count
+        x: event.x
+        y: event.y
+        delta_x: event.delta_x
+        delta_y: event.delta_y
+        hovered: event.hovered
+        is_held: event.is_held
+        shift: event.shift
+        ctrl: event.ctrl
+        alt: event.alt
+        cmd: event.cmd
+        timer_id: event.timer_id
+        timer_kind: event.timer_kind.clone()
+        menu_id: event.menu_id
+        prompt_id: event.prompt_id
+        answer: event.answer
+        width: event.width
+        height: event.height
+        focused_id: event.focused_id.clone()
+        payload: event.payload.clone()
+        request_id: event.request_id
+        paths: event.paths.clone()
+        path: event.path.clone()
+        cancelled: event.cancelled
+        action_name: event.action_name.clone()
+        cursor: event.cursor
+        anchor: event.anchor
+        selected: event.selected.clone()
+        lines: event.lines
+        mouse_event: event.mouse_event.clone()
+        box_w: event.box_w
+        box_h: event.box_h
+        clipboard: event.clipboard.clone()
+    }
+}
+
+priv fn string_array_field(j: Json, key: str) -> Vec<str> {
+    let result: Vec<str> = []
+    match j.field(key) {
+        .Some(v) => match v {
+            .Arr(items) => {
+                for item in items {
+                    match item {
+                        .Str(s) => result.push(s.clone())
+                        _ => ()
+                    }
+                }
+            }
+            _ => ()
+        }
+        .None => ()
+    }
+    result
+}
+
+priv fn string_field(j: Json, key: str) -> str {
+    match j.field(key) {
+        .Some(v) => match v {
+            .Str(s) => s.clone()
+            _ => ""
+        }
+        .None => ""
+    }
+}
+
+priv fn int_field(j: Json, key: str) -> i64 {
+    match j.field(key) {
+        .Some(v) => v.as_i64()
+        .None => 0i64
+    }
+}
+
+priv fn int64_field(j: Json, key: str) -> i64 { int_field(j, key) }
+
+priv fn double_field(j: Json, key: str) -> f64 {
+    match j.field(key) {
+        .Some(v) => v.as_f64()
+        .None => 0.0
+    }
+}
+
+priv fn bool_field(j: Json, key: str) -> bool {
+    match j.field(key) {
+        .Some(v) => v.as_bool()
+        .None => false
+    }
+}

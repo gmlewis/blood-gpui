@@ -1,0 +1,460 @@
+/// Reusable widgets built from primitives: checkbox, slider, progress,
+/// divider, scrollbar, tooltip, data table, tree, keyboard list.
+namespace gpui.demo
+
+/// A checkbox with a label. The whole row toggles.
+pub fn checkbox(
+    ui: gpui.Ui<App, Msg>,
+    p: Palette,
+    label: str,
+    checked: bool,
+    toggle: Msg,
+) -> gpui.Node<App, Msg> {
+    ui.div()
+        .flex_row()
+        .items_center()
+        .gap(8)
+        .cursor_pointer()
+        .on_click(toggle)
+        .child(
+            ui.div()
+                .w(16)
+                .h(16)
+                .rounded(4)
+                .border(1, if checked { p.accent } else { p.line })
+                .bg(if checked { p.accent } else { p.sunken })
+                .flex_row()
+                .items_center()
+                .justify_center()
+                .child(
+                    ui.text_view(if checked { "✓" } else { "" })
+                        .text_size(11)
+                        .text_color(p.accent_ink),
+                ),
+        )
+        .child(ui.text_view(label).text_size(12).text_color(p.ink))
+}
+
+/// A segmented progress bar. `value` is 0..100.
+pub fn progress_bar(
+    ui: gpui.Ui<App, Msg>,
+    p: Palette,
+    value: i64,
+) -> gpui.Node<App, Msg> {
+    let clamped = if value < 0i64 { 0i64 } else if value > 100i64 { 100i64 } else { value }
+    ui.div()
+        .w_full()
+        .h(8)
+        .rounded(999)
+        .bg(p.line)
+        .overflow_hidden()
+        .child(
+            ui.div()
+                .h_full()
+                .w_percent(clamped.to_f64())
+                .rounded(999)
+                .bg(p.accent),
+        )
+}
+
+/// A one-pixel horizontal rule.
+pub fn divider(ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg> {
+    ui.div().h(1).w_full().bg(p.line)
+}
+
+/// A draggable slider driven by window-level mouse events.
+pub fn slider(
+    ui: gpui.Ui<App, Msg>,
+    p: Palette,
+    value: i64,
+) -> gpui.Node<App, Msg> {
+    let clamped = if value < 0i64 { 0i64 } else if value > 100i64 { 100i64 } else { value }
+    let track = ui.div()
+        .h(24)
+        .w_full()
+        .relative()
+        .on_mouse_window([.MouseDown, .MouseMove, .MouseUp])
+        .on("mouseWindow", Msg.SliderWindow)
+        .child(ui.div().absolute().top(10).left(0).w_full().h(4).rounded(2).bg(p.line))
+        .child(
+            ui.div()
+                .absolute()
+                .top(10)
+                .left(0)
+                .w_percent(clamped.to_f64())
+                .h(4)
+                .rounded(2)
+                .bg(p.accent),
+        )
+    ui.div()
+        .flex_row()
+        .items_center()
+        .gap(10)
+        .child(track.grow(1.0))
+        .child(ui.text_view("$clamped%").text_size(11).text_color(p.dim))
+}
+
+/// A custom scrollbar for a `scroll_to`-able node.
+pub fn custom_scrollbar(
+    ui: gpui.Ui<App, Msg>,
+    p: Palette,
+    scroll_id: str,
+    dragging: bool,
+) -> gpui.Node<App, Msg> needs { gpui.Shim } {
+    let _ = dragging
+    let extent = gpui.scroll_extent(scroll_id)
+    let ratio = if extent.view_height <= 0.0 || extent.content_height <= 0.0 {
+        1.0
+    } else if extent.view_height / extent.content_height > 1.0 {
+        1.0
+    } else {
+        extent.view_height / extent.content_height
+    }
+    let max_offset = if extent.max_y < 1.0 { 1.0 } else { extent.max_y }
+    let travel = 100.0 - ratio * 100.0
+    let raw = extent.offset_y / max_offset * travel
+    let position = if raw < 0.0 {
+        0.0
+    } else if raw > travel {
+        travel
+    } else {
+        raw
+    }
+    let msg = Msg.ScrollbarWindow(scroll_id.clone())
+    ui.div()
+        .w(8)
+        .h_full()
+        .relative()
+        .rounded(4)
+        .bg(p.line)
+        .cursor_pointer()
+        .on_mouse_window([.MouseDown, .MouseMove, .MouseUp])
+        .on("mouseWindow", msg)
+        .child(
+            ui.div()
+                .absolute()
+                .left(0)
+                .style_key("top", gpui.Json.string("${position}%"))
+                .w_full()
+                .h_percent(ratio * 100.0)
+                .rounded(4)
+                .bg(p.faint),
+        )
+}
+
+/// A hover tooltip anchored to the label's measured bounds.
+pub fn tooltip(
+    ui: gpui.Ui<App, Msg>,
+    p: Palette,
+    id: str,
+    label: str,
+    tip: str,
+    open: bool,
+) -> gpui.Node<App, Msg> needs { gpui.Shim } {
+    let node = ui.div()
+        .named(id)
+        .relative()
+        .capture_bounds()
+        .on_hover(Msg.HoverTip)
+        .child(
+            ui.div()
+                .px(10)
+                .py(6)
+                .rounded(7)
+                .bg(p.sunken)
+                .border(1, p.line)
+                .child(ui.text_view(label).text_size(12).text_color(p.ink)),
+        )
+    if open {
+        let bounds = gpui.node_bounds(id)
+        if bounds.width > 0.0 {
+            return node.child(
+                ui.anchored(
+                    ui.div()
+                        .px(9)
+                        .py(6)
+                        .rounded(7)
+                        .bg(p.ink)
+                        .shadow(.Md)
+                        .child(ui.text_view(tip).text_size(11).text_color(p.surface)),
+                    bounds.x,
+                    bounds.y + bounds.height + 6.0,
+                    snap: true,
+                    priority: 6,
+                ),
+            )
+        }
+    }
+    node
+}
+
+/// A data table with a clickable, sortable header.
+pub fn data_table(
+    ui: gpui.Ui<App, Msg>,
+    p: Palette,
+    columns: Vec<str>,
+    rows: Vec<Vec<str>>,
+    active_column: i64,
+) -> gpui.Node<App, Msg> {
+    let header_base = ui.div()
+        .flex_row()
+        .w_full()
+        .gap(8)
+        .px(8)
+        .py(6)
+        .bg(p.sunken)
+        .rounded(6)
+    let header = header_base
+    for index in 0u64..columns.len() {
+        let active = index.to_i64() == active_column
+        let col = columns[index]
+        let label = if active { "$col ▾" } else { col.clone() }
+        header.children.push(
+            ui.div()
+                .grow(1.0)
+                .basis(0)
+                .cursor_pointer()
+                .on_click(Msg.SortColumn(index.to_i64()))
+                .child(
+                    ui.text_view(label)
+                        .text_size(10)
+                        .font_weight(700)
+                        .text_color(if active { p.accent } else { p.faint }),
+                ),
+        )
+    }
+    let body_base = ui.div().flex_col().w_full().gap(2)
+    let body = body_base
+    for row in rows {
+        let line_base = ui.div()
+            .flex_row()
+            .w_full()
+            .gap(8)
+            .px(8)
+            .py(6)
+            .rounded(6)
+            .hover_bg(p.sunken)
+        let line = line_base
+        for cell in row {
+            line.children.push(
+                ui.div()
+                    .grow(1.0)
+                    .basis(0)
+                    .child(ui.text_view(cell).text_size(11).text_color(p.ink)),
+            )
+        }
+        body.children.push(line)
+    }
+    ui.div()
+        .flex_col()
+        .w_full()
+        .gap(4)
+        .child(header)
+        .child(body)
+}
+
+/// Row builder for the Lab's virtualized 5,000-row data table.
+pub fn lab_table_row(app: App, index: i64) -> gpui.Node<App, Msg> {
+    let ui = gpui.Ui<App, Msg> {}
+    let p = app.palette()
+    let active = index == app.table_selected
+    let bg = if active {
+        p.raised
+    } else if index % 2i64 == 0i64 {
+        p.surface
+    } else {
+        p.sunken
+    }
+    let row_base = ui.div()
+        .flex_row()
+        .items_center()
+        .w_full()
+        .h(24)
+        .gap(8)
+        .px(8)
+        .rounded(5)
+        .bg(bg)
+        .cursor_pointer()
+        .hover_bg(p.sunken)
+        .on_click(Msg.SelectRow(index))
+    let line = row_base
+    for column in 0u64..3u64 {
+        let col = column.to_i64()
+        let text = table_cell(index, col, app.table_sort)
+        let color = if active && col == 0i64 { p.accent } else { p.ink }
+        line.children.push(
+            ui.div()
+                .grow(1.0)
+                .basis(0)
+                .child(ui.text_view(text).text_size(11).text_color(color)),
+        )
+    }
+    line
+}
+
+/// A virtualized data table: a sortable header over a `uniform_list`.
+pub fn virtual_table(
+    ui: gpui.Ui<App, Msg>,
+    p: Palette,
+    key: str,
+    columns: Vec<str>,
+    count: i64,
+    view_height: i64,
+    row_height: i64,
+    active_column: i64,
+    selected: i64,
+    rows_builder: fn(App, i64) -> gpui.Node<App, Msg>,
+) -> gpui.Node<App, Msg> {
+    let _ = selected
+    let focus_id = "$key-table"
+    let header_base = ui.div()
+        .flex_row()
+        .w_full()
+        .gap(8)
+        .px(8)
+        .py(6)
+        .bg(p.sunken)
+        .rounded(6)
+    let header = header_base
+    for index in 0u64..columns.len() {
+        let active = index.to_i64() == active_column
+        let col = columns[index]
+        let label = if active { "$col ▾" } else { col.clone() }
+        header.children.push(
+            ui.div()
+                .grow(1.0)
+                .basis(0)
+                .cursor_pointer()
+                .on_click(Msg.SortColumn(index.to_i64()))
+                .child(
+                    ui.text_view(label)
+                        .text_size(10)
+                        .font_weight(700)
+                        .text_color(if active { p.accent } else { p.faint }),
+                ),
+        )
+    }
+    let _ = row_height
+    let rows = ui.list(key, count, rows_builder)
+    ui.div()
+        .named(focus_id)
+        .focusable()
+        .focus_ring(p.accent, width: 2)
+        .flex_col()
+        .gap(4)
+        .w_full()
+        .rounded(8)
+        .on_click(Msg.FocusTo(focus_id))
+        .on_key_down(Msg.TableKey)
+        .child(header)
+        .child(
+            ui.div()
+                .w_full()
+                .h(view_height)
+                .border(1, p.line)
+                .rounded(8)
+                .overflow_hidden()
+                .child(rows.h_full().w_full()),
+        )
+}
+
+/// A two-level expandable tree with selection and keyboard navigation.
+pub fn tree_view(
+    ui: gpui.Ui<App, Msg>,
+    p: Palette,
+    key: str,
+    parents: Vec<str>,
+    children: Vec<str>,
+    open: Vec<bool>,
+    selected: i64,
+) -> gpui.Node<App, Msg> {
+    let focus_id = "$key-tree"
+    let rows_base = ui.div().flex_col().w_full().gap(2)
+    let rows = rows_base
+    for index in 0u64..parents.len() {
+        let expanded = index < open.len() && open[index]
+        let active = index.to_i64() == selected
+        let parent = parents[index]
+        let row = ui.div()
+            .flex_row()
+            .items_center()
+            .gap(8)
+            .px(8)
+            .py(5)
+            .rounded(6)
+            .cursor_pointer()
+            .bg(if active { p.sunken } else { p.surface })
+            .hover_bg(p.raised)
+            .on_click(Msg.TreeSelect(index.to_i64()))
+            .child(
+                ui.text_view(if expanded { "▾" } else { "▸" })
+                    .text_size(11)
+                    .text_color(if active { p.accent } else { p.dim }),
+            )
+            .child(
+                ui.text_view(parent)
+                    .text_size(12)
+                    .text_color(if active { p.accent } else { p.ink }),
+            )
+        rows.children.push(row)
+        if expanded {
+            let child = children[index]
+            rows.children.push(
+                ui.div()
+                    .flex_row()
+                    .gap(8)
+                    .px(8)
+                    .py(4)
+                    .child(ui.div().w(16))
+                    .child(ui.text_view(child).text_size(11).text_color(p.dim)),
+            )
+        }
+    }
+    ui.div()
+        .named(focus_id)
+        .focusable()
+        .focus_ring(p.accent, width: 2)
+        .rounded(6)
+        .on_click(Msg.FocusTo(focus_id))
+        .on_key_down(Msg.TreeKey)
+        .child(rows)
+}
+
+/// Key-list row builder for the Lab's 500-row keyboard list.
+pub fn key_list_row(app: App, index: i64) -> gpui.Node<App, Msg> {
+    let ui = gpui.Ui<App, Msg> {}
+    let p = app.palette()
+    let bg = if index % 2i64 == 0i64 { p.surface } else { p.sunken }
+    ui.div()
+        .flex_row()
+        .items_center()
+        .gap(8)
+        .w_full()
+        .h(24)
+        .px(8)
+        .bg(bg)
+        .child(ui.text_view("#${index + 1i64}").text_size(10).text_color(p.faint))
+        .child(ui.text_view("Keyboard row ${index + 1i64}").text_size(11).text_color(p.dim))
+}
+
+/// A virtual list in a focusable wrapper with Home/End/PgUp/PgDn support.
+pub fn key_list(
+    ui: gpui.Ui<App, Msg>,
+    p: Palette,
+    key: str,
+    count: i64,
+    view_height: i64,
+    rows_builder: fn(App, i64) -> gpui.Node<App, Msg>,
+) -> gpui.Node<App, Msg> {
+    let _ = view_height
+    let wrap_id = "$key-wrap"
+    let rows = ui.list(key, count, rows_builder)
+    ui.div()
+        .named(wrap_id)
+        .focusable()
+        .focus_ring(p.accent, width: 2)
+        .rounded(8)
+        .on_click(Msg.KeyListFocus)
+        .on_key_down(Msg.KeyListKey)
+        .child(rows.h(view_height).w_full())
+}

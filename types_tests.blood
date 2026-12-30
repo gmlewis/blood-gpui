@@ -1,0 +1,35 @@
+namespace gpui
+
+test "enum wire values serialize" {
+    assert WindowKind.Floating.as_str() == "floating"
+    assert Titlebar.Transparent.as_str() == "transparent"
+    assert WindowBackground.MicaAlt.as_str() == "micaAlt"
+    assert WindowDecorations.Client.as_str() == "client"
+    assert PromptLevel.Critical.as_str() == "critical"
+    assert Easing.EaseInOut.as_str() == "easeInOut"
+    assert Shadow.Xl.as_str() == "xl"
+    assert Cursor.PointingHand.as_str() == "pointer"
+    assert Cursor.ResizeUpLeftDownRight.as_str() == "nwse-resize"
+    assert WhiteSpace.Nowrap.as_str() == "nowrap"
+    assert TextAlign.Center.as_str() == "center"
+    assert AlignItems.Baseline.as_str() == "baseline"
+    assert AlignContent.SpaceEvenly.as_str() == "space-evenly"
+    assert ObjectFit.None_.as_str() == "none"
+    assert MouseWindowKind.MouseMove.as_str() == "mouseMove"
+    assert Anchor.BottomRight.as_str() == "bottomRight"
+    assert ColorSpace.Oklab.as_str() == "oklab"
+    assert ResizeEdge.TopLeft.as_i32() == 7i32
+}
+
+test "animation state parses shim payload" {
+    let json = Json.parse("{\"phase\":0.5,\"raw\":0.25,\"state\":\"running\",\"running\":true}") ?? Json.null()
+    let state = AnimationState.from_json(json)
+    assert state.phase == 0.5
+    assert state.raw == 0.25
+    assert state.running
+    assert state.state is .Running
+    let missing = AnimationState.from_json(Json.null())
+    assert missing.phase == 0.0 && !missing.running && missing.state is .Idle
+    let unknown = AnimationState.from_json(Json.parse("{\"state\":\"custom\"}") ?? Json.null())
+    assert unknown.state is .Unknown(s) && s == "custom"
+}

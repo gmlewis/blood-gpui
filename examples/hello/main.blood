@@ -1,0 +1,62 @@
+/// A minimal fluent-API smoke test.
+namespace gpui.hello
+
+@derive(Copy, Eq)
+enum Msg {
+    Inc
+}
+
+@derive(Copy)
+struct Counter {
+    count: i64 = 0
+}
+
+fn view(app: Counter, ui: gpui.Ui<Counter, Msg>) -> gpui.Node<Counter, Msg> {
+    ui.div()
+        .flex_col()
+        .w_full()
+        .h_full()
+        .bg("#0b0b0d")
+        .items_center()
+        .justify_center()
+        .gap(16)
+        .child(
+            ui.text_view("Count: ${app.count}")
+                .text_size(32)
+                .text_color("#ededed"),
+        )
+        .child(
+            gpui.div<Counter, Msg>()
+                .px(16)
+                .py(9)
+                .bg("#7c9cff")
+                .rounded(9)
+                .cursor_pointer()
+                .hover_bg("#a6e3fa")
+                .active_bg("#89b4fa")
+                .on_click(Msg.Inc)
+                .child(ui.text("+1").text_color("#0b0b0d").font_weight(700)),
+        )
+}
+
+fn update(mut app: Counter, event: gpui.Event, msg: Option<Msg>) {
+    let _ = event
+    match msg {
+        .Some(Msg.Inc) => app.count += 1i64
+        _ => ()
+    }
+}
+
+pub fn main() -> u8 {
+    provide { gpui.Shim } {
+        gpui.run(
+            Counter { count: 0 }
+            view
+            update
+            title: "Blood GPUI counter"
+            width: 640
+            height: 420,
+        )
+    }
+    0u8
+}
