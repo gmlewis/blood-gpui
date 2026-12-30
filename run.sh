@@ -1,6 +1,7 @@
 #!/bin/sh
-# Build the native shim and the demo, then launch the demo as a proper macOS
-# .app bundle (proper Dock icon, app menu and window activation).
+# Build the native shim and the demo, then launch it. On macOS the demo is
+# bundled as a .app (Dock icon, app menu, window activation); on Linux the
+# built binary runs directly.
 set -eu
 
 cd "$(dirname -- "$0")"
@@ -11,6 +12,5 @@ if [ "$(uname -s)" = "Darwin" ]; then
     ./tools/make-app.sh hello "Blood GPUI Hello" io.github.gmlewis.blood-gpui.hello hello
     open "_build/apps/Blood GPUI Demo.app"
 else
-    echo "run.sh: opening the macOS .app bundle is macOS-only; run _build/demo directly" >&2
-    exit 1
+    exec ./_build/demo "$@"
 fi

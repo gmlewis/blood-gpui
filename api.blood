@@ -397,7 +397,8 @@ pub fn minimize() needs { Shim } { Shim.gpui_minimize() }
 /// Brings the current window to the front and gives it keyboard focus.
 pub fn activate_window() needs { Shim } { Shim.gpui_activate() }
 
-/// Zooms the current window (the macOS green-button behavior).
+/// Zooms the current window (macOS green-button zoom; toggles maximized on
+/// Linux).
 pub fn zoom_window() needs { Shim } { Shim.gpui_zoom_window() }
 
 /// Refuses OS-initiated close requests while `veto` is true; a `closeRequest`
@@ -722,6 +723,8 @@ pub fn menu_action(move label: str, id: i64, opts: MenuActionOptions = .{}) -> M
 }
 
 /// An action item with a menu accelerator such as `"cmd-s"`.
+///
+/// `cmd` is portable: Command on macOS and Ctrl on Linux.
 pub fn menu_action_with_key(
     move label: str,
     id: i64,
@@ -803,6 +806,9 @@ pub fn set_menus(menus: Vec<Menu>) needs { Shim } {
 }
 
 /// Installs app-wide shortcuts (`"cmd-s=save; cmd-o=open"`).
+///
+/// `cmd` means Command on macOS and Ctrl on Linux, so the same spec works on
+/// both platforms.
 pub fn bind_keys(spec: str) needs { Shim } { Shim.gpui_bind_keys(spec) }
 
 /// Installs shortcuts scoped to elements whose `keyContext` matches `context`.
@@ -1022,6 +1028,9 @@ pub struct CaptureInfo {
 }
 
 /// Captures the active GPUI window to a PNG file at `path`.
+///
+/// Supported on macOS and Linux X11; Wayland and headless windows return an
+/// error.
 pub fn capture_window_png(path: str) -> Result<CaptureInfo, str> needs { Shim } {
     let text = with_out(|mut out: [u8]| -> u64 { Shim.gpui_capture_window_png(path, mut out) })
     let json = Json.parse(text) ?? return .Err("invalid capture_window_png response")

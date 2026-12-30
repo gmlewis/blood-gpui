@@ -15,10 +15,9 @@ gpui = { version = "0.3.0", default-features = false, features = ["font-kit"] }
 # gpui 0.3 moved the windowing backends out of the gpui crate; gpui_platform
 # picks the backend for the current target and provides `application()`.
 # Notes on platform-specific features (declared in the target tables below):
-# - Linux builds enable the Wayland backend (`wayland`). The X11 backend is
-#   not buildable from crates.io as published: its `xim` dependency
-#   (zed-xim =0.3.0) no longer exists on the registry. Use a Wayland session
-#   (Xwayland covers X11 applications).
+# - Linux builds enable both the Wayland (`wayland`) and X11 (`x11`) backends;
+#   gpui_platform picks Wayland when WAYLAND_DISPLAY is set, then X11 when
+#   DISPLAY is set, and otherwise runs headless.
 # - Windows builds enable `windows-manifest`, which embeds a manifest with
 #   PerMonitorV2 DPI awareness and common-controls v6 via embed-resource.
 gpui_platform = { version = "0.3.0", default-features = false, features = [
@@ -32,7 +31,7 @@ smol = "2"
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.gpui]
 version = "0.3.0"
 default-features = false
-features = ["font-kit", "wayland"]
+features = ["font-kit", "wayland", "x11"]
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies.gpui_platform]
 version = "0.3.0"
@@ -41,7 +40,14 @@ features = [
   "runtime_shaders",
   "font-kit",
   "wayland",
+  "x11",
 ]
+
+# Linux X11 window capture: read the window's pixels with x11rb and encode PNG.
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+raw-window-handle = "0.6"
+x11rb = { version = "0.13.1", features = ["image"] }
+png = "0.18"
 
 # Windows needs gpui's `windows-manifest` feature, which embeds a manifest
 # (DPI awareness, common controls) via embed-resource. The resource compiler

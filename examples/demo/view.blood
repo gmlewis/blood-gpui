@@ -326,7 +326,7 @@ fn status_bar(app: App, ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg
         .child(pill(ui, p, "tab ${app.tab + 1i64}", p.dim))
         .child(ui.spacer())
         .child(muted(ui, p, app.key_log, 11))
-        .child(muted(ui, p, "⌘1–7 tabs · ⌘T theme · Esc close", 11))
+        .child(muted(ui, p, "Ctrl/⌘+1–7 tabs · Ctrl/⌘+T theme · Esc close", 11))
 }
 
 fn page(app: App, ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg> needs { gpui.Shim } {
@@ -929,7 +929,7 @@ fn timeline(app: App, ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg> 
                 p,
                 [
                     section_title(ui, p, "Keyboard", "captured on the focused root"),
-                    muted(ui, p, "Click the todo input, type, and press Enter. Tab moves focus, ⌘1–7 switch pages, ⌘T cycles the theme, Esc closes the modal.", 12),
+                    muted(ui, p, "Click the todo input, type, and press Enter. Tab moves focus, Ctrl/⌘+1–7 switch pages, Ctrl/⌘+T cycles the theme, Esc closes the modal.", 12),
                     hbox(
                         ui,
                         [
@@ -1588,7 +1588,7 @@ fn lab_notes(app: App, ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg>
             muted(
                 ui,
                 p,
-                "Click to place the caret, drag to select · IME composition · ↵ newline · Shift+arrows select · ⌘A/⌘C/⌘X/⌘V · ⌘Z/⇧⌘Z undo · Home/End/PgUp/PgDn",
+                "Click to place the caret, drag to select · IME composition · ↵ newline · Shift+arrows select · Ctrl/⌘+A/C/X/V · Ctrl/⌘+Z/⇧Z undo · Home/End/PgUp/PgDn",
                 11,
             ),
         ],
@@ -2039,7 +2039,7 @@ fn lab_window(app: App, ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg
     let resize_note = "resize / move: ${app.resize_note}"
     let menu_prompt = "menu: ${app.menu_note} · prompt: ${app.prompt_answer}"
     let action_note = "key action: ${app.action_note}"
-    let scope_note = "⇧⌘K scope: ${app.context_note}"
+    let scope_note = "Ctrl/⌘+⇧+K scope: ${app.context_note}"
     card(
         ui,
         p,

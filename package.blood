@@ -22,7 +22,10 @@ Package {
             libs: ["objc", "iconv"]
         }
         linux: Link {
-            libs: ["xkbcommon", "fontconfig", "freetype", "dl", "m"]
+            libs: [
+                "xkbcommon", "xkbcommon-x11", "xcb", "fontconfig", "freetype",
+                "dl", "m",
+            ]
         }
     } }
 }

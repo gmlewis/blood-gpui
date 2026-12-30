@@ -10,6 +10,7 @@
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet, VecDeque};
+#[cfg(target_os = "macos")]
 use std::ffi::c_void;
 use std::ops::Range;
 use std::rc::Rc;
@@ -121,6 +122,12 @@ thread_local! {
         RefCell::new(HashMap::new());
 }
 
+// Native X11 window ids, keyed by GPUI window id, for window capture.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+thread_local! {
+    static X11_WINDOW_IDS: RefCell<HashMap<u64, u32>> = RefCell::new(HashMap::new());
+}
+
 /// Sets the window id that callbacks and events belong to, restoring it on drop.
 struct WindowCtx(u64);
 
@@ -220,7 +227,20 @@ fn refresh_capture_metrics(window_id: u64, window: &Window) {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+fn refresh_capture_metrics(window_id: u64, window: &Window) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    let Ok(handle) = HasWindowHandle::window_handle(&*window) else {
+        return;
+    };
+    if let RawWindowHandle::Xcb(xcb) = handle.as_raw() {
+        X11_WINDOW_IDS.with(|map| {
+            map.borrow_mut().insert(window_id, xcb.window.get());
+        });
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "freebsd")))]
 fn refresh_capture_metrics(_window_id: u64, _window: &Window) {}
 
 /// A native prompt waiting for its turn. `Window::prompt` panics if a second
@@ -3798,8 +3818,38 @@ thread_local! {
     static KEY_NAMES: RefCell<HashMap<usize, String>> = RefCell::new(HashMap::new());
 }
 
+/// Maps the portable `cmd` modifier to `ctrl` on non-macOS hosts so a single
+/// shortcut string (such as `cmd-s`) works on macOS and Linux alike.
+fn platform_stroke<'a>(cx: &App, stroke: &'a str) -> Cow<'a, str> {
+    if matches!(cx.platform_info().os, gpui::OperatingSystem::Mac)
+        || !stroke
+            .split(|ch: char| ch == '-' || ch.is_whitespace())
+            .any(|part| part.eq_ignore_ascii_case("cmd"))
+    {
+        return Cow::Borrowed(stroke);
+    }
+    let rewritten: Vec<String> = stroke
+        .split_whitespace()
+        .map(|sequence| {
+            sequence
+                .split('-')
+                .map(|part| {
+                    if part.eq_ignore_ascii_case("cmd") {
+                        "ctrl".to_owned()
+                    } else {
+                        part.to_owned()
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("-")
+        })
+        .collect();
+    Cow::Owned(rewritten.join(" "))
+}
+
 fn valid_stroke(cx: &App, stroke: &str) -> bool {
-    gpui::Keystroke::parse_with_os(stroke, cx.platform_info().os).is_ok()
+    let stroke = platform_stroke(cx, stroke);
+    gpui::Keystroke::parse_with_os(&stroke, cx.platform_info().os).is_ok()
 }
 
 /// Parses `cmd-s=save; cmd-o=open` into `(slot, name, stroke)` triples.
@@ -3815,6 +3865,7 @@ fn parse_key_spec(cx: &App, spec: &str) -> Vec<(usize, String, String)> {
         if stroke.is_empty() || name.is_empty() || !valid_stroke(cx, stroke) {
             continue;
         }
+        let stroke = platform_stroke(cx, stroke).into_owned();
         let existing = KEY_NAMES.with(|names| {
             names
                 .borrow()
@@ -3968,8 +4019,9 @@ fn menu_from_json(cx: &App, value: &Value, bindings: &mut Vec<KeyBinding>) -> Me
                     let label = item.get("label").and_then(|v| v.as_str()).unwrap_or("");
                     let index = item.get("id").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
                     if let Some(keys) = item.get("keys").and_then(|v| v.as_str()) {
-                        if valid_stroke(cx, keys) {
-                            if let Some(binding) = menu_binding(cx, index, keys) {
+                        let stroke = platform_stroke(cx, keys);
+                        if gpui::Keystroke::parse_with_os(&stroke, cx.platform_info().os).is_ok() {
+                            if let Some(binding) = menu_binding(cx, index, stroke.as_ref()) {
                                 bindings.push(binding);
                             }
                         }
@@ -4747,11 +4799,16 @@ fn start_application(
                 KeyAction56 => 56, KeyAction57 => 57, KeyAction58 => 58, KeyAction59 => 59,
                 KeyAction60 => 60, KeyAction61 => 61, KeyAction62 => 62, KeyAction63 => 63,
             );
-            // Default quit shortcut: ⌘Q quits the app, like every Mac app.
+            // Default quit shortcut: ⌘Q on macOS, Ctrl+Q elsewhere.
             // Apps can override this by binding their own `cmd-q` (later
             // registrations win at equal specificity) — e.g. to show an
             // "unsaved changes" flow first.
-            cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
+            let quit_stroke = if matches!(cx.platform_info().os, gpui::OperatingSystem::Mac) {
+                "cmd-q"
+            } else {
+                "ctrl-q"
+            };
+            cx.bind_keys([KeyBinding::new(quit_stroke, Quit, None)]);
             cx.on_action(|_: &Quit, cx: &mut App| {
                 cx.quit();
             });
@@ -4767,6 +4824,7 @@ fn start_application(
     0
 }
 
+#[cfg(target_os = "macos")]
 fn png_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
     if bytes.len() < 24 {
         return None;
@@ -4865,11 +4923,124 @@ fn capture_window_png_impl(path: &str) -> Value {
     })
 }
 
-#[cfg(not(target_os = "macos"))]
+/// Reads an X11 window's pixels with `GetImage` and writes them as an RGBA PNG.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+fn capture_x11_window_png(xid: u32, scale: f64, path: &str) -> Result<(u32, u32, f64), String> {
+    use x11rb::connection::Connection;
+    use x11rb::image::{Image, PixelLayout};
+    use x11rb::protocol::xproto::ConnectionExt as _;
+
+    let (conn, screen_num) =
+        x11rb::connect(None).map_err(|error| format!("failed to connect to X11: {error}"))?;
+    let geometry = conn
+        .get_geometry(xid)
+        .map_err(|error| format!("failed to query X11 window geometry: {error}"))?
+        .reply()
+        .map_err(|error| format!("failed to query X11 window geometry: {error}"))?;
+    let width = geometry.width;
+    let height = geometry.height;
+    if width == 0 || height == 0 {
+        return Err("X11 window has zero size".to_owned());
+    }
+    let (image, visual_id) = Image::get(&conn, xid, 0, 0, width, height)
+        .map_err(|error| format!("failed to capture X11 window: {error}"))?;
+    let screen = &conn.setup().roots[screen_num];
+    let visual = screen
+        .allowed_depths
+        .iter()
+        .flat_map(|depth| depth.visuals.iter())
+        .find(|visual| visual.visual_id == visual_id)
+        .cloned()
+        .ok_or_else(|| format!("X11 visual {visual_id} not found in screen setup"))?;
+    let layout = PixelLayout::from_visual_type(visual)
+        .map_err(|error| format!("unsupported X11 visual: {error}"))?;
+    let mut rgba = Vec::with_capacity(usize::from(width) * usize::from(height) * 4);
+    for y in 0..height {
+        for x in 0..width {
+            let (red, green, blue) = layout.decode(image.get_pixel(x, y));
+            rgba.extend_from_slice(&[
+                (red >> 8) as u8,
+                (green >> 8) as u8,
+                (blue >> 8) as u8,
+                0xff,
+            ]);
+        }
+    }
+    let file = std::fs::File::create(path)
+        .map_err(|error| format!("failed to create capture PNG: {error}"))?;
+    let mut encoder = png::Encoder::new(
+        std::io::BufWriter::new(file),
+        u32::from(width),
+        u32::from(height),
+    );
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder
+        .write_header()
+        .map_err(|error| format!("failed to write PNG header: {error}"))?;
+    writer
+        .write_image_data(&rgba)
+        .map_err(|error| format!("failed to write PNG data: {error}"))?;
+    writer
+        .finish()
+        .map_err(|error| format!("failed to finish PNG: {error}"))?;
+    let scale = if scale > 0.0 { scale } else { 1.0 };
+    Ok((u32::from(width), u32::from(height), scale))
+}
+
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+fn capture_window_png_impl(path: &str) -> Value {
+    let id = current_window();
+    let xid = X11_WINDOW_IDS.with(|map| {
+        let map = map.borrow();
+        map.get(&id).copied().or_else(|| {
+            if id == 0 && map.len() == 1 {
+                map.values().next().copied()
+            } else {
+                None
+            }
+        })
+    });
+    let Some(xid) = xid else {
+        let any_window = WINDOWS.with(|windows| !windows.borrow().is_empty());
+        let message = if any_window {
+            "capture_window_png requires an X11 session (Wayland and headless windows cannot be captured)"
+        } else {
+            "no active GPUI window to capture"
+        };
+        return json!({
+            "ok": false,
+            "error": message,
+        });
+    };
+    let scale = WINDOW_STATE.with(|states| {
+        states
+            .borrow()
+            .get(&id)
+            .map(|state| state.scale as f64)
+            .unwrap_or(1.0)
+    });
+    match capture_x11_window_png(xid, scale, path) {
+        Ok((width, height, scale)) => json!({
+            "ok": true,
+            "width": width as i64,
+            "height": height as i64,
+            "scale": scale,
+            "contentOriginX": 0.0,
+            "contentOriginY": 0.0,
+        }),
+        Err(error) => json!({
+            "ok": false,
+            "error": error,
+        }),
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "freebsd")))]
 fn capture_window_png_impl(_path: &str) -> Value {
     json!({
         "ok": false,
-        "error": "capture_window_png is only implemented on macOS",
+        "error": "capture_window_png is only implemented on macOS and Linux (X11)",
     })
 }
 

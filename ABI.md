@@ -171,7 +171,7 @@ call the callback (kind 0), which in turn may call `gpui_window_id()`,
 | `gpui_write_clipboard` | `(const uint8_t*, size_t)` | Write text to the clipboard. |
 | `gpui_displays` | `(uint8_t*, size_t) -> size_t` | JSON array `[{id, x, y, w, h}]`. |
 | `gpui_primary_display` | `(uint8_t*, size_t) -> size_t` | JSON object or `null`. |
-| `gpui_capture_window_png` | `(const uint8_t*, size_t, uint8_t*, size_t) -> size_t` | Capture the active window (macOS `screencapture -l`) to a PNG; JSON `{ok, width, height, scale, contentOriginX, contentOriginY}` or `{ok:false, error}`. |
+| `gpui_capture_window_png` | `(const uint8_t*, size_t, uint8_t*, size_t) -> size_t` | Capture the active window to a PNG (macOS `screencapture -l`; Linux X11 `GetImage`) written to the given path; JSON `{ok, width, height, scale, contentOriginX, contentOriginY}` or `{ok:false, error}`. |
 
 ## Wire format
 
@@ -190,6 +190,10 @@ reference. Notes:
   `keyUp`, `drop`, `change`, `submit`, `focus`, `blur`. Window-scoped events:
   `resize`, `moved`, `close`, `closeRequest`, `timer`, `menu`, `prompt`,
   `keyAction`, `paths`, `newPath`, `clipboard`.
+- Shortcut strokes in `gpui_bind_keys`, `gpui_bind_keys_scoped` and menu item
+  `keys` are portable: on non-macOS hosts the shim rewrites the `cmd`
+  modifier token to `ctrl` (and binds `ctrl-q` as the default quit shortcut),
+  so the same stroke string works on macOS and Linux.
 - Window options JSON keys mirror `RunOptions`: `title`, `width`, `height`,
   `x`, `y`, `titlebar`, `trafficLightX`/`trafficLightY`, `focus`, `show`,
   `movable`, `resizable`, `minimizable`, `minWidth`, `minHeight`,
@@ -206,5 +210,8 @@ reference. Notes:
   becomes an empty `Event` (type/id `""`).
 - Closing an input/editor's host window destroys its state; ids are not stable
   across windows.
-- `gpui_capture_window_png` returns `{ok:false, error}` when no window is open
-  or on non-macOS platforms.
+- `gpui_capture_window_png` returns `{ok:false, error}` when no window is open,
+  on Wayland or headless sessions, and on platforms other than macOS and Linux
+  X11. On X11 the captured image is the client window itself, so
+  `contentOriginX`/`contentOriginY` are `0.0` and `width`/`height` are the
+  window's pixel dimensions.

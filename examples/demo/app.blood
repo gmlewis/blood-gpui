@@ -583,7 +583,7 @@ pub fn App.note_action(mut app: App, event: gpui.Event) needs { gpui.Shim } {
         app.open_inspector()
     } else if name == "save" {
         app.toast = "Saved"
-        app.log("saved (⌘S action)")
+        app.log("saved (Ctrl/⌘+S action)")
     } else if name == "open" {
         gpui.open_paths(request_id: 1i64, prompt: "Choose a file")
     } else if name == "alpha-context" {
@@ -792,7 +792,7 @@ priv fn key_down(mut app: App, event: gpui.Event) {
     let key = event.key.clone()
     let command = event.command()
     if command {
-        app.key_log = "$key (⌘)"
+        app.key_log = "$key (Cmd/Ctrl)"
         if key == "1" {
             app.tab = 0i64
         } else if key == "2" {

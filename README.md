@@ -42,8 +42,7 @@ Blood.
 | Platform | Status | Notes |
 | --- | --- | --- |
 | macOS (Apple Silicon) | ✅ supported | Primary local target. Builds and runs the demo and hello examples. |
-| Linux (Wayland) | ✅ supported (CI) | Uses gpui's Wayland backend. Needs `libxkbcommon`, `libwayland`, `libfontconfig`, `libfreetype` and a Vulkan driver (`mesa-vulkan-drivers` or a GPU driver). |
-| Linux (X11) | ❌ unavailable | gpui 0.3's X11 backend depends on `zed-xim =0.3.0`, which no longer exists on crates.io. Use a Wayland session (XWayland covers X11 apps). |
+| Linux (Wayland or X11) | ✅ supported (CI) | Both backends are built in. gpui picks Wayland when `WAYLAND_DISPLAY` is set, then X11 when `DISPLAY` is set, and otherwise runs headless. |
 | Windows | ❌ untested | The Rust shim keeps Windows support, but CI covers Linux only. |
 
 ## Build and run
@@ -51,7 +50,7 @@ Blood.
 ```sh
 ./build.sh                 # builds the Rust shim, then the hello and demo examples
 ./test.sh                  # runs all workspace tests (needs the shim built first)
-./run.sh                   # build + bundle + open the demo .app on macOS
+./run.sh                   # build + open the demo .app on macOS, or run _build/demo on Linux
 blood run gpui.hello.main  # run the hello counter directly
 ```
 
@@ -70,15 +69,26 @@ Local test runs finish in under 5 seconds once the shim is built.
 
 ### Linux
 
-Ubuntu/Debian dependencies:
+Ubuntu/Debian build dependencies:
 
 ```sh
 sudo apt-get install -y build-essential pkg-config binutils clang \
-  libxkbcommon-dev libwayland-dev libvulkan-dev \
+  libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev \
+  libwayland-dev libvulkan-dev \
   libfontconfig-dev libfreetype-dev
 ```
 
-Then `./build.sh` and run `_build/demo` from a Wayland session.
+At runtime a Wayland or X11 session is used when available, together with
+`libxkbcommon`, `libxkbcommon-x11`, `libxcb`, `libfontconfig`, `libfreetype`
+and a Vulkan driver (`mesa-vulkan-drivers` for software rendering, or your
+GPU vendor's driver). File and folder dialogs use `xdg-desktop-portal`, which
+desktop environments provide by default; without it a dialog request resolves
+as cancelled.
+
+Then `./build.sh` and run `_build/demo` (or `./run.sh`) from a Wayland or X11
+session. With no `WAYLAND_DISPLAY` and no `DISPLAY`, the app starts headless:
+layout and events work, but nothing is drawn. `GPUI_HEADLESS=1` forces
+headless mode even when a display is set.
 
 The Linux CI workflow (`.github/workflows/check.yml`) builds the Rust shim,
 runs `blood check`, the fast unit tests, the longer native integration tests
@@ -319,12 +329,19 @@ gpui.resize_window(w, h), gpui.set_bounds(x, y, w, h)
 gpui.set_fullscreen(bool), gpui.set_minimized(bool), gpui.set_maximized(bool)
 gpui.close_window(), gpui.close_window_id(id)
 gpui.activate_window()                     // bring to front and focus
-gpui.zoom_window()                         // macOS green-button zoom
+gpui.zoom_window()                         // toggle maximized (macOS green-button zoom)
 gpui.set_close_veto(true)                  // refuse OS close requests
 gpui.set_window_edited(true)               // macOS "unsaved document" dot
 gpui.set_title("New title"), gpui.minimize(), gpui.toggle_fullscreen(),
 gpui.quit(), gpui.after(100u64, 1i64)
+gpui.capture_window_png("shot.png")        // PNG + CaptureInfo (macOS, Linux X11)
 ```
+
+`capture_window_png` returns `Result<CaptureInfo, str>` with the PNG pixel
+size, backing scale and the logical offset of the GPUI viewport inside the
+image. It works on macOS (`screencapture`) and on Linux X11 (`GetImage`).
+Wayland compositors do not let a client read its own window, so Wayland and
+headless windows return an error.
 
 `RunOptions` also supports `display_id(id)`, `traffic_light_position(x, y)`,
 `tabbing_identifier(id)`, `app_owns_titlebar_drag(true)`, `use_display_p3(true)`,
@@ -334,11 +351,12 @@ the limit, plus `low_power_frame_interval` and `thermal_frame_interval`).
 For fully custom titlebars, `app_owns_titlebar_drag(true)` (macOS) stops the
 system from dragging/interacting with your titlebar area, and mouse handlers
 on your titlebar can call `start_window_move()` / `start_window_resize(edge)`
-to initiate platform drags themselves.
+to initiate platform drags themselves (implemented on macOS, Linux Wayland
+and Linux X11).
 
-`set_close_veto(true)` makes the red button, ⌘W and equivalent close requests
-dispatch a `closeRequest` event instead of closing the window — use it to
-protect unsaved work. `close_window()`/`close_window_id()` always close
+`set_close_veto(true)` makes the red button, ⌘W/Ctrl+W and equivalent close
+requests dispatch a `closeRequest` event instead of closing the window — use
+it to protect unsaved work. `close_window()`/`close_window_id()` always close
 immediately. `set_bounds` sets the size; gpui 0.3 has no public position setter
 after a window exists, so `x`/`y` are accepted but not applied.
 
@@ -407,24 +425,37 @@ dismissed). The first menu on macOS becomes the application menu. Action ids
 and key-binding slots are pooled (32 actions / 64 bindings); extras clamp to
 the last slot.
 
+The native menu bar is macOS-only in gpui 0.3: on Linux `set_menus` still
+installs each item's keyboard accelerator (firing `menu` events), but no
+system menu bar is drawn. `gpui.prompt` falls back to gpui's in-window dialog
+on Linux when the platform has no native prompt.
+
 ### Keyboard input
 
 The root owns a GPUI `FocusHandle`, so app-level keys arrive as
 `keyDown`/`keyUp` on the root. Tab and Shift-Tab move focus between tab stops.
 `bind_keys` installs GPUI key bindings that dispatch `keyAction` events; menu
-items with `keys` display and fire their macOS shortcut.
+items with `keys` install and fire their accelerator (macOS also displays it in
+the menu).
 
-**⌘Q quits the app out of the box.** The shim binds `cmd-q` to a built-in quit
-action at startup. Apps that want to intercept it can bind their own `cmd-q`
-(later registrations take precedence); to keep the app from quitting, do not
-call `quit()` from the handler and veto with `set_close_veto` if needed.
+Shortcut strings are portable: `cmd` means ⌘ on macOS and Ctrl on Linux, in
+`bind_keys`, `bind_keys_scoped` and `menu_action_with_key`. `Event.command()`
+is true for either; the raw fields are `event.cmd` (Command on macOS, Super on
+Linux) and `event.ctrl` (Ctrl).
+
+**Cmd/Ctrl+Q quits the app out of the box.** The shim binds `cmd-q` (⌘Q on
+macOS, Ctrl+Q on Linux) to a built-in quit action at startup. Apps that want
+to intercept it can bind their own `cmd-q` (later registrations take
+precedence); to keep the app from quitting, do not call `quit()` from the
+handler and veto with `set_close_veto` if needed.
 
 `input` is a single-line field. `editor` is a multi-line field. Both use
 GPUI's `EntityInputHandler`/`ElementInputHandler` path and support IME
 composition, click-to-place caret, drag selection (including outside the
-field), Shift+arrow selection, Home/End, ⌘Home/End, Up/Down, PgUp/PgDn, ⌘A,
-⌘C/⌘X/⌘V, ⌘Z/⇧⌘Z and ⌘Y. `input` submits on Enter; `editor` inserts a newline
-on Enter and submits on ⌘Enter.
+field), Shift+arrow selection, Home/End, Cmd/Ctrl+Home/End, Up/Down,
+PgUp/PgDn, Cmd/Ctrl+A, Cmd/Ctrl+C/X/V, Cmd/Ctrl+Z (Shift for redo) and
+Cmd/Ctrl+Y. `input` submits on Enter; `editor` inserts a newline on Enter and
+submits on Cmd/Ctrl+Enter.
 
 A focusable node with `.key_context("Name")` matches
 `bind_keys_scoped("Name", spec)` only while it has focus, so one stroke can
@@ -509,7 +540,8 @@ Event payload fields: `type_`, `window_id`, `id`, `key`, `key_char`, `value`,
 `height`, `focused_id`, `payload`, `request_id`, `paths`, `path`,
 `cancelled`, `cursor`, `anchor`, `selected`, `lines`, `mouse_event` (the
 `mouseWindow` sub-event), `box_w`, `box_h`, and `clipboard`; modifiers are
-`shift`, `ctrl`, `alt`, `cmd`.
+`shift`, `ctrl`, `alt`, `cmd` (`cmd` is Command on macOS and Super on Linux;
+use `command()` for "Command on macOS, Ctrl elsewhere").
 
 Event accessors include `kind()`, `target()`, `window_id()`, `action_name()`,
 `request_id()`, `paths()`, `path()`, `cancelled()`, `command()`,
@@ -681,13 +713,24 @@ gpui_capture_window_png(path : [u8], mut out : [u8]) -> u64
   table, selectable tree, keyboard list navigation, scoped keys and event
   readouts.
 
-Keyboard: `⌘1`–`⌘7` pages, `⌘T` theme, `⌘K` palette, `⇧⌘I` inspector,
-`⇧⌘K` active key context, Tab focus, `Esc` closes the modal. The File menu
-carries Open… (⌘O), Save (⌘S), Save As… (⇧⌘S) and Quit (⌘Q).
+Keyboard (`Cmd` on macOS, `Ctrl` on Linux): `Cmd/Ctrl+1`–`7` pages,
+`Cmd/Ctrl+T` theme, `Cmd/Ctrl+K` palette, `Cmd/Ctrl+Shift+I` inspector,
+`Cmd/Ctrl+Shift+K` active key context, `Tab` focus, `Esc` closes the modal.
+The File menu carries Open… (Cmd/Ctrl+O), Save (Cmd/Ctrl+S), Save As…
+(Cmd/Ctrl+Shift+S) and Quit (Cmd/Ctrl+Q).
 
 ## Limitations
 
-- The Linux (Wayland) and macOS builds are supported; CI runs Linux only.
+- macOS and Linux (Wayland and X11) are supported; CI runs Linux headless
+  (build, fast tests, native integration tests and examples).
+- gpui 0.3's Linux backend has no native window prompt or menu bar: `prompt`
+  renders gpui's built-in in-window dialog, and `set_menus` only installs
+  accelerators. File dialogs require `xdg-desktop-portal`.
+- `capture_window_png` is supported on macOS and Linux X11; Wayland and
+  headless windows cannot be captured from a client.
+- `set_window_edited` (unsaved-document dot), `traffic_light_position`,
+  `tabbing_identifier` and `use_display_p3` are macOS-only; `start_window_move`
+  and `start_window_resize` work on macOS, Linux Wayland and Linux X11.
 - The whole tree is serialized to JSON every frame. This is simple and fine
   for typical desktop UI; very large retained trees would benefit from an
   imperative API.
