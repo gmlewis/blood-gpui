@@ -149,7 +149,7 @@ call the callback (kind 0), which in turn may call `gpui_window_id()`,
 | `gpui_animation_phase` | `(int64_t) -> double` | Eased phase in `0..=1` (0.0 for unknown ids). |
 | `gpui_animation_state` | `(int64_t, uint8_t*, size_t) -> size_t` | JSON `{phase, raw, state, running}`. |
 | `gpui_easing_at` | `(const uint8_t*, size_t, double) -> double` | Evaluate an easing at `t`. |
-| `gpui_set_menus` | `(const uint8_t*, size_t)` | JSON `{menus: [...]}`. Max 32 action ids / 64 bindings. |
+| `gpui_set_menus` | `(const uint8_t*, size_t)` | JSON `{menus: [...]}`. Menu ids 0–31 (higher ids clamp to 31); 32 menu actions / 64 named key bindings total. |
 | `gpui_bind_keys` | `(const uint8_t*, size_t)` | `stroke=name; ...` bindings. |
 | `gpui_bind_keys_scoped` | `(const uint8_t*, size_t, const uint8_t*, size_t)` | Scoped bindings matched against `keyContext`. |
 | `gpui_prompt` | `(const uint8_t*, size_t)` | Modal prompt JSON `{level, message, detail?, buttons[], promptId}`. |
@@ -188,8 +188,8 @@ reference. Notes:
   `click`, `mouseDown`, `mouseUp`, `mouseMove`, `mouseDownOut`, `mouseUpOut`,
   `mouseExit`, `auxClick`, `mouseWindow`, `hover`, `scroll`, `keyDown`,
   `keyUp`, `drop`, `change`, `submit`, `focus`, `blur`. Window-scoped events:
-  `resize`, `moved`, `close`, `closeRequest`, `timer`, `menu`, `prompt`,
-  `keyAction`, `paths`, `newPath`, `clipboard`.
+  `resize`, `moved`, `focus`, `blur`, `close`, `closeRequest`, `timer`,
+  `menu`, `prompt`, `keyAction`, `paths`, `newPath`, `clipboard`.
 - Shortcut strokes in `gpui_bind_keys`, `gpui_bind_keys_scoped` and menu item
   `keys` are portable: on non-macOS hosts the shim rewrites the `cmd`
   modifier token to `ctrl` (and binds `ctrl-q` as the default quit shortcut),

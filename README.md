@@ -1,5 +1,7 @@
 # gmlewis/blood-gpui (experimental)
 
+![blood gpui mascot](assets/blood-gpui-mascot.png)
+
 Pure Blood bindings for [Zed's `gpui`](https://crates.io/crates/gpui):
 native desktop windows, GPU-rendered by GPUI, compiled with Blood. No
 JavaScript, Bun, npm, `node_modules`, or browser runtime.
@@ -61,7 +63,7 @@ and `_build/demo`.
 ```sh
 blood check                # type-check the whole workspace including examples
 blood test                 # fast unit tests + native integration tests
-blood test --skip-tag slow # pure unit tests only (no shim link needed)
+blood test --skip-tag slow # pure unit tests only (still links the shim)
 blood test --tag slow      # native integration tests linked against GPUI
 ```
 
@@ -81,9 +83,10 @@ sudo apt-get install -y build-essential pkg-config binutils clang \
 At runtime a Wayland or X11 session is used when available, together with
 `libxkbcommon`, `libxkbcommon-x11`, `libxcb`, `libfontconfig`, `libfreetype`
 and a Vulkan driver (`mesa-vulkan-drivers` for software rendering, or your
-GPU vendor's driver). File and folder dialogs use `xdg-desktop-portal`, which
-desktop environments provide by default; without it a dialog request resolves
-as cancelled.
+GPU vendor's driver). Wayland sessions also load `libwayland-client` and
+`libwayland-egl` dynamically. File and folder dialogs use
+`xdg-desktop-portal`, which desktop environments provide by default; without
+it a dialog request resolves as cancelled.
 
 Then `./build.sh` and run `_build/demo` (or `./run.sh`) from a Wayland or X11
 session. With no `WAYLAND_DISPLAY` and no `DISPLAY`, the app starts headless:
@@ -116,10 +119,12 @@ Package {
 ```
 
 Put the app package in a `workspace.blood` alongside `gpui` (Blood requires
-workspace members to resolve path dependencies). The Blood package compiles
-the Rust shim (`native/gpui_shim/target/release/libgpui_shim.a`) and links the
-platform libraries declared in `package.blood`. Optional overrides are not
-needed; build the shim once with `cargo build --release` (or `./build.sh`).
+workspace members to resolve path dependencies). The Blood package links the
+prebuilt Rust shim (`native/gpui_shim/target/release/libgpui_shim.a`) and the
+platform libraries declared in `package.blood`. Blood does not run Cargo
+itself, so build the shim once with `cargo build --release` in
+`native/gpui_shim` (or run `./build.sh`) and rebuild it whenever the Rust
+sources change.
 
 ## Quick start
 
@@ -244,7 +249,7 @@ ui.div(), ui.row(children), ui.column(children), ui.text(value),
 ui.text_view(value), ui.paragraph(value), ui.input(value, placeholder),
 ui.input_with(value, placeholder, .{ on_change: .Some(msg) }),
 ui.editor(value, placeholder), ui.editor_with(...),
-ui.text_runs(spans), ui.span(text, ...),
+ui.text_runs(spans), gpui.span(text, ...),
 ui.image(src, width: 100, height: 80),
 ui.image_with(src, loading, fallback),
 ui.svg(src, color: "#ededed", width: 24, height: 24),
@@ -354,11 +359,11 @@ on your titlebar can call `start_window_move()` / `start_window_resize(edge)`
 to initiate platform drags themselves (implemented on macOS, Linux Wayland
 and Linux X11).
 
-`set_close_veto(true)` makes the red button, ⌘W/Ctrl+W and equivalent close
-requests dispatch a `closeRequest` event instead of closing the window — use
-it to protect unsaved work. `close_window()`/`close_window_id()` always close
-immediately. `set_bounds` sets the size; gpui 0.3 has no public position setter
-after a window exists, so `x`/`y` are accepted but not applied.
+`set_close_veto(true)` makes OS close requests (the window close button or
+your window manager's close shortcut) dispatch a `closeRequest` event instead
+of closing the window — use it to protect unsaved work. `close_window()` / `close_window_id()` always close immediately. `set_bounds`
+sets the size; gpui 0.3 has no public position setter after a window exists,
+so `x`/`y` are accepted but not applied.
 
 ### Shortcuts, dialogs, timers, clipboard
 
@@ -421,9 +426,10 @@ gpui.prompt(.Warning, "Quit?", "State is lost.", ["Quit", "Stay"], 1i64)
 
 Menu items arrive as `menu` events with `menuId`. Prompt answers arrive as
 `prompt` events with `promptId` and `answer` (the button index, or `-1` when
-dismissed). The first menu on macOS becomes the application menu. Action ids
-and key-binding slots are pooled (32 actions / 64 bindings); extras clamp to
-the last slot.
+dismissed). The first menu on macOS becomes the application menu. Menu
+actions use 32 slots (ids 0–31; higher ids clamp to 31), and named key
+bindings use 64 slots (`bind_keys`/`bind_keys_scoped` ignore bindings beyond
+64).
 
 The native menu bar is macOS-only in gpui 0.3: on Linux `set_menus` still
 installs each item's keyboard accelerator (firing `menu` events), but no
@@ -446,8 +452,8 @@ Linux) and `event.ctrl` (Ctrl).
 **Cmd/Ctrl+Q quits the app out of the box.** The shim binds `cmd-q` (⌘Q on
 macOS, Ctrl+Q on Linux) to a built-in quit action at startup. Apps that want
 to intercept it can bind their own `cmd-q` (later registrations take
-precedence); to keep the app from quitting, do not call `quit()` from the
-handler and veto with `set_close_veto` if needed.
+precedence); to keep the app from quitting, bind `cmd-q` to your own action
+and do not call `quit()` from its handler.
 
 `input` is a single-line field. `editor` is a multi-line field. Both use
 GPUI's `EntityInputHandler`/`ElementInputHandler` path and support IME
@@ -498,7 +504,8 @@ key the shim does not understand.
 `focusVisibleStyle`, `focusable`, `tabIndex`, `tabStop`, `focusRingColor`,
 `focusRingWidth`, `keyContext`, `animation`.
 
-Named CSS colors (`white`, `black`, `red`, ..., `transparent`) and hex
+Named colors (`transparent`, `white`, `black`, `red`, `green`, `blue`,
+`gray`/`grey`, `yellow`, `orange`, `purple`, `pink`, `teal`, `cyan`) and hex
 (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`) are accepted. A font size sets a
 `1.3×` line height unless `lineHeight` is given.
 
@@ -538,8 +545,9 @@ Event payload fields: `type_`, `window_id`, `id`, `key`, `key_char`, `value`,
 `hovered`, `is_held`, `click_count`, `timer_id`, `timer_kind`
 (`tick|delay|animation|after`), `menu_id`, `prompt_id`, `answer`, `width`,
 `height`, `focused_id`, `payload`, `request_id`, `paths`, `path`,
-`cancelled`, `cursor`, `anchor`, `selected`, `lines`, `mouse_event` (the
-`mouseWindow` sub-event), `box_w`, `box_h`, and `clipboard`; modifiers are
+`cancelled`, `action_name`, `cursor`, `anchor`, `selected`, `lines`,
+`mouse_event` (the `mouseWindow` sub-event), `box_w`, `box_h`, and
+`clipboard`; modifiers are
 `shift`, `ctrl`, `alt`, `cmd` (`cmd` is Command on macOS and Super on Linux;
 use `command()` for "Command on macOS, Ctrl elsewhere").
 
@@ -690,7 +698,7 @@ gpui_capture_window_png(path : [u8], mut out : [u8]) -> u64
   acting on a click.
 - Style refinements support exactly the same keys as base styles. gpui still
   has no z-index, transforms, box sizing or radial gradients; use
-  `deferred` / `with_priority` for paint order.
+  `deferred` (or `anchored`'s `priority`) for paint order.
 - An arc path's radii are pixels, not canvas fractions.
 
 ## Demo
@@ -746,7 +754,8 @@ The File menu carries Open… (Cmd/Ctrl+O), Save (Cmd/Ctrl+S), Save As…
 - Linear gradients use two stops; per-side border colors are unsupported (only
   per-side widths). Color spaces are sRGB and OKLab.
 - gpui 0.3 has no z-index, generic transform/rotate, box sizing or radial
-  gradients. `deferred`/`with_priority` controls paint order only.
+  gradients. `deferred` (with its `priority`) and `anchored`'s `priority`
+  control paint order only.
 - Styled animation is opacity-only; named animation clocks expose an eased
   phase that the app can apply to any layout value.
 - Image and SVG paths resolve against the working directory, then the
@@ -778,7 +787,7 @@ native/gpui_shim/                Rust GPUI → C ABI static library
 native_tests/                    longer integration tests linked against GPUI (`@tag("slow")`)
 examples/demo/                   seven-page demo
 examples/hello/                  minimal counter smoke test
-assets/                          mascot PNG and tintable logo SVG
+assets/                          mascot SVG + PNG and tintable logo SVG
 build.sh, test.sh, run.sh, update.sh   build, test, launch and full-loop scripts
 tools/make-app.sh                macOS .app bundler for the examples
 .github/workflows/check.yml      Linux-only CI (fast + slow tests, examples)

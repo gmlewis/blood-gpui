@@ -7,7 +7,7 @@
 # examples look and behave like real apps.
 #
 # Usage: tools/make-app.sh <example-dir> <App Name> <bundle-id> <binary-name>
-# Example: tools/make-app.sh examples/demo "MoonBit GPUI Demo" io.github.gmlewis.moonbit-gpui.demo demo
+# Example: tools/make-app.sh examples/demo "Blood GPUI Demo" io.github.gmlewis.blood-gpui.demo demo
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -21,14 +21,14 @@ BIN_NAME=$4
 case "$(uname -s)" in
   Darwin) ;;
   *)
-    echo "make-app.sh: macOS-only (the example apps are macOS apps today)" >&2
+    echo "make-app.sh: macOS-only (bundles the examples as macOS .app packages)" >&2
     exit 1
     ;;
 esac
 
 SHIM_LIB_DIR="native/gpui_shim/target/release"
 SRC_BINARY="_build/$BIN_NAME"
-ICON_SRC="assets/moonbit-gpui-mascot.png"
+ICON_SRC="assets/blood-gpui-mascot.png"
 APPS_DIR="_build/apps"
 APP="$APPS_DIR/$APP_NAME.app"
 

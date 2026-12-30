@@ -850,10 +850,10 @@ priv fn canvas_page(ui: gpui.Ui<App, Msg>, p: Palette) -> gpui.Node<App, Msg> {
                         p,
                         [
                             section_title(ui, p, "Image", "local PNG, loading and fallback"),
-                            ui.image("assets/moonbit-gpui-mascot.png", width: 180, height: 180).rounded(20),
+                            ui.image("assets/blood-gpui-mascot.png", width: 180, height: 180).rounded(20),
                             muted(ui, p, "The mascot, loaded from disk by GPUI.", 11),
                             ui.image_with(
-                                "assets/moonbit-gpui-mascot.png",
+                                "assets/blood-gpui-mascot.png",
                                 ui.div()
                                     .w(120)
                                     .h(80)

@@ -1,4 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect x="4" y="4" width="56" height="56" rx="16" fill="currentColor" opacity="0.18"/>
-  <path d="M16 46V18h7l9 14 9-14h7v28h-6V29l-10 15-10-15v17z" fill="currentColor"/>
+  <!-- blood-gpui mark: a blood drop with a UI window knocked out.
+       Uses currentColor so GPUI can tint it to any theme accent. -->
+  <path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="
+    M32 4
+    C33.8 4 35.4 6 37 9.4
+    C45.6 25.5 54 32.2 54 40.5
+    A22 22 0 1 1 10 40.5
+    C10 32.2 18.4 25.5 27 9.4
+    C28.6 6 30.2 4 32 4 Z
+    M25 27.5 H39 A6 6 0 0 1 45 33.5 V42.5 A6 6 0 0 1 39 48.5 H25 A6 6 0 0 1 19 42.5 V33.5 A6 6 0 0 1 25 27.5 Z
+    M24.6 32.4 m-1.8 0 a1.8 1.8 0 1 0 3.6 0 a1.8 1.8 0 1 0 -3.6 0 Z
+    M30 32.4 m-1.8 0 a1.8 1.8 0 1 0 3.6 0 a1.8 1.8 0 1 0 -3.6 0 Z
+    M23.2 37 H27.2 A1.6 1.6 0 0 1 28.8 38.6 V42.6 A1.6 1.6 0 0 1 27.2 44.2 H23.2 A1.6 1.6 0 0 1 21.6 42.6 V38.6 A1.6 1.6 0 0 1 23.2 37 Z
+    M31.4 37.6 H40.2 A1.4 1.4 0 0 1 41.6 39 A1.4 1.4 0 0 1 40.2 40.4 H31.4 A1.4 1.4 0 0 1 30 39 A1.4 1.4 0 0 1 31.4 37.6 Z
+    M31.4 41.4 H37.6 A1.4 1.4 0 0 1 39 42.8 A1.4 1.4 0 0 1 37.6 44.2 H31.4 A1.4 1.4 0 0 1 30 42.8 A1.4 1.4 0 0 1 31.4 41.4 Z
+  "/>
 </svg>
